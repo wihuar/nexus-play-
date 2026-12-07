@@ -1,0 +1,682 @@
+<!DOCTYPE html>  <html lang="en">  
+<head>  
+  <meta charset="UTF-8" />  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />  
+  <title>Nexus Play — PvP Arena</title>  
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>  
+  <script src="/socket.io/socket.io.js"></script>  
+  <style>  
+    :root {  
+      --bg: #070b14;  
+      --card: #111827;  
+      --card-2: #172033;  
+      --border: #243049;  
+      --text: #f8fafc;  
+      --muted: #94a3b8;  
+      --accent: #38bdf8;  
+      --accent-2: #22c55e;  
+      --warn: #f59e0b;  
+      --danger: #ef4444;  
+    }  * {  
+  box-sizing: border-box;  
+  -webkit-tap-highlight-color: transparent;  
+}  
+
+body {  
+  margin: 0;  
+  padding: 0 0 84px 0;  
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;  
+  background: var(--bg);  
+  color: var(--text);  
+  min-height: 100vh;  
+}  
+
+.topbar {  
+  position: sticky;  
+  top: 0;  
+  z-index: 20;  
+  background: rgba(11, 17, 32, 0.92);  
+  backdrop-filter: blur(12px);  
+  border-bottom: 1px solid var(--border);  
+  padding: 12px 16px;  
+  display: flex;  
+  align-items: center;  
+  justify-content: space-between;  
+  gap: 10px;  
+}  
+
+.brand {  
+  display: flex;  
+  flex-direction: column;  
+}  
+
+.brand-title {  
+  font-size: 18px;  
+  font-weight: 800;  
+  color: var(--accent);  
+  letter-spacing: 0.3px;  
+}  
+
+.brand-sub {  
+  font-size: 12px;  
+  color: var(--muted);  
+  display: flex;  
+  align-items: center;  
+  gap: 6px;  
+}  
+
+.dot {  
+  width: 8px;  
+  height: 8px;  
+  border-radius: 50%;  
+  background: var(--warn);  
+  display: inline-block;  
+}  
+
+.dot.online {  
+  background: var(--accent-2);  
+}  
+
+.balance-pill {  
+  background: var(--card-2);  
+  border: 1px solid var(--border);  
+  border-radius: 999px;  
+  padding: 8px 14px;  
+  font-size: 13px;  
+  font-weight: 700;  
+  color: #4ade80;  
+  white-space: nowrap;  
+}  
+
+.container {  
+  max-width: 640px;  
+  margin: 0 auto;  
+  padding: 16px;  
+}  
+
+.tab-panel {  
+  display: none;  
+}  
+
+.tab-panel.active {  
+  display: block;  
+}  
+
+.card {  
+  background: var(--card);  
+  border: 1px solid var(--border);  
+  border-radius: 16px;  
+  padding: 16px;  
+  margin-bottom: 14px;  
+}  
+
+.card-title {  
+  margin: 0 0 8px 0;  
+  font-size: 16px;  
+  font-weight: 700;  
+}  
+
+.muted {  
+  color: var(--muted);  
+  font-size: 13px;  
+  line-height: 1.45;  
+  margin: 0 0 12px 0;  
+}  
+
+.grid-games {  
+  display: grid;  
+  grid-template-columns: repeat(2, 1fr);  
+  gap: 10px;  
+}  
+
+.game-card {  
+  background: var(--card-2);  
+  border: 1px solid var(--border);  
+  border-radius: 14px;  
+  padding: 12px;  
+  display: flex;  
+  flex-direction: column;  
+  justify-content: space-between;  
+  gap: 8px;  
+}  
+
+.game-name {  
+  font-size: 14px;  
+  font-weight: 700;  
+}  
+
+.game-tag {  
+  font-size: 11px;  
+  color: var(--accent);  
+  font-weight: 600;  
+}  
+
+.btn {  
+  width: 100%;  
+  border: none;  
+  border-radius: 10px;  
+  padding: 10px 12px;  
+  font-size: 13px;  
+  font-weight: 700;  
+  cursor: pointer;  
+  color: #06101e;  
+  background: var(--accent);  
+}  
+
+.btn.secondary {  
+  background: var(--card-2);  
+  color: var(--text);  
+  border: 1px solid var(--border);  
+}  
+
+.btn.green {  
+  background: var(--accent-2);  
+  color: #051b0c;  
+}  
+
+.btn.warn {  
+  background: var(--warn);  
+  color: #1c1202;  
+}  
+
+.row {  
+  display: flex;  
+  gap: 10px;  
+  margin-bottom: 10px;  
+}  
+
+.row > * {  
+  flex: 1;  
+}  
+
+label {  
+  display: block;  
+  font-size: 12px;  
+  color: var(--muted);  
+  margin-bottom: 5px;  
+}  
+
+input, select {  
+  width: 100%;  
+  background: var(--bg);  
+  color: var(--text);  
+  border: 1px solid var(--border);  
+  border-radius: 10px;  
+  padding: 10px 12px;  
+  font-size: 14px;  
+  margin-bottom: 12px;  
+}  
+
+.arena-box {  
+  background: var(--bg);  
+  border: 1px dashed var(--border);  
+  border-radius: 14px;  
+  padding: 14px;  
+  margin-top: 10px;  
+}  
+
+.tx-item {  
+  background: var(--card-2);  
+  border: 1px solid var(--border);  
+  border-radius: 10px;  
+  padding: 10px 12px;  
+  margin-bottom: 8px;  
+  font-size: 12px;  
+  display: flex;  
+  justify-content: space-between;  
+  align-items: center;  
+}  
+
+.log-box {  
+  background: #05080f;  
+  border: 1px solid var(--border);  
+  border-radius: 12px;  
+  padding: 10px 12px;  
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;  
+  font-size: 12px;  
+  color: #cbd5e1;  
+  max-height: 180px;  
+  overflow-y: auto;  
+  white-space: pre-line;  
+}  
+
+.bottom-nav {  
+  position: fixed;  
+  bottom: 0;  
+  left: 0;  
+  right: 0;  
+  z-index: 25;  
+  background: rgba(11, 17, 32, 0.96);  
+  backdrop-filter: blur(12px);  
+  border-top: 1px solid var(--border);  
+  display: grid;  
+  grid-template-columns: repeat(3, 1fr);  
+  padding: 8px 10px;  
+  gap: 6px;  
+}  
+
+.nav-btn {  
+  background: transparent;  
+  border: none;  
+  color: var(--muted);  
+  font-size: 12px;  
+  font-weight: 700;  
+  padding: 8px 6px;  
+  border-radius: 10px;  
+  cursor: pointer;  
+}  
+
+.nav-btn.active {  
+  background: var(--card-2);  
+  color: var(--accent);  
+}  
+
+.badge {  
+  display: inline-block;  
+  padding: 3px 8px;  
+  border-radius: 999px;  
+  font-size: 11px;  
+  font-weight: 700;  
+  background: rgba(56, 189, 248, 0.15);  
+  color: var(--accent);  
+  margin-bottom: 8px;  
+}
+
+  </style>  
+</head>  
+<body>  
+  <div class="topbar">  
+    <div class="brand">  
+      <div class="brand-title">NEXUS PLAY</div>  
+      <div class="brand-sub">  
+        <span class="dot" id="connDot"></span>  
+        <span id="connText">Connecting...</span>  
+        <span>•</span>  
+        <span id="userLabel">Guest</span>  
+      </div>  
+    </div>  
+    <div class="balance-pill" id="balancePill">0.00 ETB</div>  
+  </div>    <div class="container">  
+    <!-- TAB 1: GAMES & PVP LOBBY -->  
+    <section class="tab-panel active" id="tab-games">  
+      <div class="card">  
+        <span class="badge">80% Winner / 20% Platform Split</span>  
+        <h2 class="card-title">PvP Matchmaking Setup</h2>  
+        <p class="muted">Select your stake amount and choose a game to enter real-time PvP matchmaking.</p>  
+        <div class="row">  
+          <div>  
+            <label for="stakeInput">Stake Amount (ETB)</label>  
+            <input type="number" id="stakeInput" value="50" min="1" step="1" />  
+          </div>  
+          <div>  
+            <label for="tgIdInput">Telegram ID</label>  
+            <input type="text" id="tgIdInput" placeholder="Auto from Telegram or type ID" />  
+          </div>  
+        </div>  
+        <button class="btn secondary" id="syncUserBtn">Sync Profile & Wallet</button>  <div class="arena-box" id="matchStatusBox">  
+      <strong>Match Status:</strong> <span id="matchStatusText">Idle — pick a game below</span>  
+      <div class="row" style="margin-top: 10px; margin-bottom: 0;">  
+        <button class="btn warn" id="leaveQueueBtn" style="display: none;">Leave Queue</button>  
+        <button class="btn green" id="simulateWinBtn" style="display: none;">Settle Match (Win)</button>  
+      </div>  
+    </div>  
+  </div>  
+
+  <div class="card">  
+    <h2 class="card-title">Available PvP Games</h2>  
+    <p class="muted">Tap Play PvP on any game to join the matchmaking queue.</p>  
+    <div class="grid-games" id="gamesGrid"></div>  
+  </div>  
+</section>  
+
+<!-- TAB 2: WALLET (TELEBIRR / CBE) -->  
+<section class="tab-panel" id="tab-wallet">  
+  <div class="card">  
+    <h2 class="card-title">Deposit (Telebirr / CBE)</h2>  
+    <p class="muted">Submit a deposit request with your payment method and transaction reference.</p>  
+    <label for="depositMethod">Payment Method</label>  
+    <select id="depositMethod">  
+      <option value="telebirr">Telebirr</option>  
+      <option value="cbe">CBE (Commercial Bank of Ethiopia)</option>  
+    </select>  
+
+    <label for="depositAmount">Amount (ETB)</label>  
+    <input type="number" id="depositAmount" placeholder="e.g. 100" min="1" step="0.01" />  
+
+    <label for="depositRef">Transaction Reference / Sender Info</label>  
+    <input type="text" id="depositRef" placeholder="e.g. FT26342XXXXX or phone" />  
+
+    <button class="btn green" id="depositBtn">Submit Deposit Request</button>  
+  </div>  
+
+  <div class="card">  
+    <h2 class="card-title">Withdraw (Telebirr / CBE)</h2>  
+    <p class="muted">Request a withdrawal from your available Nexus Play balance.</p>  
+    <label for="withdrawMethod">Payout Method</label>  
+    <select id="withdrawMethod">  
+      <option value="telebirr">Telebirr</option>  
+      <option value="cbe">CBE Bank Transfer</option>  
+    </select>  
+
+    <label for="withdrawAmount">Amount (ETB)</label>  
+    <input type="number" id="withdrawAmount" placeholder="e.g. 50" min="1" step="0.01" />  
+
+    <label for="withdrawAccount">Phone Number or CBE Account Number</label>  
+    <input type="text" id="withdrawAccount" placeholder="e.g. 09XXXXXXXX or 1000XXXXXXXXX" />  
+
+    <button class="btn" id="withdrawBtn">Request Withdrawal</button>  
+  </div>  
+
+  <div class="card">  
+    <h2 class="card-title">Recent Transactions</h2>  
+    <div id="txList"><p class="muted">No transactions loaded yet.</p></div>  
+  </div>  
+</section>  
+
+<!-- TAB 3: ACTIVITY & LOGS -->  
+<section class="tab-panel" id="tab-activity">  
+  <div class="card">  
+    <h2 class="card-title">Live Server & Match Events</h2>  
+    <p class="muted">Real-time updates from Socket.io and backend endpoints.</p>  
+    <div class="log-box" id="eventLog">Initializing Nexus Play client...\n</div>  
+    <div style="margin-top: 10px;">  
+      <button class="btn secondary" id="healthCheckBtn">Check /health Endpoint</button>  
+    </div>  
+  </div>  
+</section>
+
+  </div>    <nav class="bottom-nav">  
+    <button class="nav-btn active" data-tab="tab-games">PvP Games</button>  
+    <button class="nav-btn" data-tab="tab-wallet">Wallet</button>  
+    <button class="nav-btn" data-tab="tab-activity">Activity</button>  
+  </nav>    <script>  
+    const tg = window.Telegram && window.Telegram.WebApp;  
+    const socket = io();  
+  
+    const state = {  
+      telegramId: 'guest_' + Math.floor(100000 + Math.random() * 900000),  
+      username: 'Player',  
+      balance: 0,  
+      activeRoom: null,  
+      activeGameId: null,  
+      activeStake: 50  
+    };  
+  
+    const gamesList = [  
+      { id: '8ball', name: '8-Ball Pool', mode: 'PvP Billiards' },  
+      { id: '12ball', name: 'Pool 12 Ball', mode: 'PvP Billiards' },  
+      { id: 'car-racing', name: '2D Car Racing', mode: 'PvP Street Race' },  
+      { id: 'moto-racing', name: '2D Motorcycle Racing', mode: 'PvP Moto Race' },  
+      { id: 'mini-militia', name: '2D Mini Militia', mode: 'PvP Arena Combat' },  
+      { id: 'chess', name: 'Chess', mode: 'PvP Strategy' },  
+      { id: 'tic-tac-toe', name: 'Tic Tac Toe', mode: 'PvP Quick Match' },  
+      { id: 'connect-4', name: 'Connect 4', mode: 'PvP Board' },  
+      { id: 'ludo', name: 'Ludo King', mode: 'PvP Multiplayer' },  
+      { id: 'dots-and-boxes', name: 'Dots and Boxes', mode: 'PvP Grid' }  
+    ];  
+  
+    const logBox = document.getElementById('eventLog');  
+    function addLog(msg) {  
+      const time = new Date().toLocaleTimeString();  
+      logBox.textContent += `[${time}] ${msg}\n`;  
+      logBox.scrollTop = logBox.scrollHeight;  
+    }  
+  
+    function updateBalanceUI(amount) {  
+      const num = Number(amount || 0);  
+      state.balance = num;  
+      document.getElementById('balancePill').textContent = `${num.toFixed(2)} ETB`;  
+    }  
+  
+    function renderTransactions(txs = []) {  
+      const box = document.getElementById('txList');  
+      if (!txs || txs.length === 0) {  
+        box.innerHTML = '<p class="muted">No transactions found.</p>';  
+        return;  
+      }  
+      box.innerHTML = txs.map((t) => `  
+        <div class="tx-item">  
+          <div>  
+            <strong>${t.type}</strong> • ${(t.method || '').toUpperCase()}<br/>  
+            <span style="color: var(--muted);">${t.reference || 'No ref'}</span>  
+          </div>  
+          <div style="text-align: right;">  
+            <strong>${Number(t.amount).toFixed(2)} ETB</strong><br/>  
+            <span style="color: var(--accent);">${t.status}</span>  
+          </div>  
+        </div>  
+      `).join('');  
+    }  
+  
+    function getActiveTelegramId() {  
+      const manual = document.getElementById('tgIdInput').value.trim();  
+      return manual || state.telegramId;  
+    }  
+  
+    if (tg) {  
+      tg.ready();  
+      tg.expand();  
+      const tgUser = tg.initDataUnsafe && tg.initDataUnsafe.user;  
+      if (tgUser && tgUser.id) {  
+        state.telegramId = String(tgUser.id);  
+        state.username = tgUser.username || tgUser.first_name || `User_${tgUser.id}`;  
+        document.getElementById('tgIdInput').value = state.telegramId;  
+        document.getElementById('userLabel').textContent = state.username;  
+      }  
+    }  
+  
+    const gamesGrid = document.getElementById('gamesGrid');  
+    gamesList.forEach((game) => {  
+      const card = document.createElement('div');  
+      card.className = 'game-card';  
+      card.innerHTML = `  
+        <div>  
+          <div class="game-tag">${game.mode}</div>  
+          <div class="game-name">${game.name}</div>  
+        </div>  
+        <button class="btn" data-game-id="${game.id}" data-game-name="${game.name}">Play PvP</button>  
+      `;  
+      card.querySelector('button').addEventListener('click', () => joinMatchmaking(game));  
+      gamesGrid.appendChild(card);  
+    });  
+  
+    document.querySelectorAll('.nav-btn').forEach((btn) => {  
+      btn.addEventListener('click', () => {  
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));  
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));  
+        btn.classList.add('active');  
+        document.getElementById(btn.dataset.tab).classList.add('active');  
+      });  
+    });  
+  
+    async function loadWalletHistory(telegramId) {  
+      try {  
+        const res = await fetch(`/api/wallet/${encodeURIComponent(telegramId)}`);  
+        const data = await res.json();  
+        if (data.ok) {  
+          if (data.user) updateBalanceUI(data.user.balance);  
+          renderTransactions(data.transactions || []);  
+        }  
+      } catch (_) {}  
+    }  
+  
+    async function syncUserAndWallet() {  
+      const telegram_id = getActiveTelegramId();  
+      try {  
+        const res = await fetch('/api/user/sync', {  
+          method: 'POST',  
+          headers: { 'Content-Type': 'application/json' },  
+          body: JSON.stringify({  
+            telegram_id,  
+            username: state.username  
+          })  
+        });  
+        const data = await res.json();  
+        if (data.ok && data.user) {  
+          document.getElementById('userLabel').textContent = data.user.username || telegram_id;  
+          updateBalanceUI(data.user.balance);  
+          addLog(`Synced user ${telegram_id} | Balance: ${Number(data.user.balance || 0).toFixed(2)} ETB`);  
+          await loadWalletHistory(telegram_id);  
+        } else {  
+          addLog(`Sync response: ${data.error || 'Unknown error'}`);  
+        }  
+      } catch (err) {  
+        addLog(`Sync failed: ${err.message}`);  
+      }  
+    }  
+  
+    function joinMatchmaking(game) {  
+      const telegramId = getActiveTelegramId();  
+      const stake = Math.max(1, Number(document.getElementById('stakeInput').value || 10));  
+      state.activeGameId = game.id;  
+      state.activeStake = stake;  
+  
+      socket.emit('matchmaking:join', {  
+        gameId: game.id,  
+        telegramId,  
+        username: state.username,  
+        stake  
+      });  
+  
+      document.getElementById('matchStatusText').textContent = `Searching opponent for ${game.name} (${stake} ETB)...`;  
+      document.getElementById('leaveQueueBtn').style.display = 'inline-block';  
+      addLog(`Joined queue: ${game.name} | Stake: ${stake} ETB`);  
+    }  
+  
+    document.getElementById('leaveQueueBtn').addEventListener('click', () => {  
+      socket.emit('matchmaking:leave');  
+      state.activeRoom = null;  
+      document.getElementById('matchStatusText').textContent = 'Left matchmaking queue.';  
+      document.getElementById('leaveQueueBtn').style.display = 'none';  
+      document.getElementById('simulateWinBtn').style.display = 'none';  
+      addLog('Left matchmaking queue.');  
+    });  
+  
+    document.getElementById('simulateWinBtn').addEventListener('click', async () => {  
+      const winner_telegram_id = getActiveTelegramId();  
+      const stake = state.activeStake || 10;  
+      try {  
+        const res = await fetch('/api/match/settle', {  
+          method: 'POST',  
+          headers: { 'Content-Type': 'application/json' },  
+          body: JSON.stringify({  
+            winner_telegram_id,  
+            stake,  
+            game_id: state.activeGameId || 'pvp'  
+          })  
+        });  
+        const data = await res.json();  
+        if (data.ok) {  
+          addLog(`Match settled! Pot: ${data.totalPot} | Winner (80%): ${data.winnerPayout} | Fee (20%): ${data.ownerCommission}`);  
+          await syncUserAndWallet();  
+        } else {  
+          addLog(`Settle error: ${data.error}`);  
+        }  
+      } catch (err) {  
+        addLog(`Settle request failed: ${err.message}`);  
+      }  
+    });  
+  
+    document.getElementById('syncUserBtn').addEventListener('click', syncUserAndWallet);  
+  
+    document.getElementById('depositBtn').addEventListener('click', async () => {  
+      const telegram_id = getActiveTelegramId();  
+      const method = document.getElementById('depositMethod').value;  
+      const amount = Number(document.getElementById('depositAmount').value);  
+      const reference = document.getElementById('depositRef').value.trim();  
+  
+      if (!amount || amount <= 0) {  
+        addLog('Please enter a valid deposit amount.');  
+        return;  
+      }  
+  
+      try {  
+        const res = await fetch('/api/wallet/deposit', {  
+          method: 'POST',  
+          headers: { 'Content-Type': 'application/json' },  
+          body: JSON.stringify({ telegram_id, method, amount, reference, username: state.username })  
+        });  
+        const data = await res.json();  
+        if (data.ok) {  
+          addLog(`Deposit submitted (${method.toUpperCase()}): ${amount} ETB [Status: PENDING]`);  
+          document.getElementById('depositAmount').value = '';  
+          document.getElementById('depositRef').value = '';  
+          await loadWalletHistory(telegram_id);  
+        } else {  
+          addLog(`Deposit error: ${data.error}`);  
+        }  
+      } catch (err) {  
+        addLog(`Deposit failed: ${err.message}`);  
+      }  
+    });  
+  
+    document.getElementById('withdrawBtn').addEventListener('click', async () => {  
+      const telegram_id = getActiveTelegramId();  
+      const method = document.getElementById('withdrawMethod').value;  
+      const amount = Number(document.getElementById('withdrawAmount').value);  
+      const account_details = document.getElementById('withdrawAccount').value.trim();  
+  
+      if (!amount || amount <= 0) {  
+        addLog('Please enter a valid withdrawal amount.');  
+        return;  
+      }  
+  
+      try {  
+        const res = await fetch('/api/wallet/withdraw', {  
+          method: 'POST',  
+          headers: { 'Content-Type': 'application/json' },  
+          body: JSON.stringify({ telegram_id, method, amount, account_details, username: state.username })  
+        });  
+        const data = await res.json();  
+        if (data.ok) {  
+          addLog(`Withdrawal requested (${method.toUpperCase()}): ${amount} ETB [Status: PENDING]`);  
+          document.getElementById('withdrawAmount').value = '';  
+          document.getElementById('withdrawAccount').value = '';  
+          await syncUserAndWallet();  
+        } else {  
+          addLog(`Withdraw error: ${data.error}`);  
+        }  
+      } catch (err) {  
+        addLog(`Withdraw failed: ${err.message}`);  
+      }  
+    });  
+  
+    document.getElementById('healthCheckBtn').addEventListener('click', async () => {  
+      try {  
+        const res = await fetch('/health');  
+        const data = await res.json();  
+        addLog(`Health: ${JSON.stringify(data)}`);  
+      } catch (err) {  
+        addLog(`Health check failed: ${err.message}`);  
+      }  
+    });  
+  
+    socket.on('connect', () => {  
+      document.getElementById('connDot').classList.add('online');  
+      document.getElementById('connText').textContent = 'Online';  
+      addLog('Connected to Nexus Play Socket.io server.');  
+      syncUserAndWallet();  
+    });  
+  
+    socket.on('disconnect', () => {  
+      document.getElementById('connDot').classList.remove('online');  
+      document.getElementById('connText').textContent = 'Offline';  
+      addLog('Disconnected from server.');  
+    });  
+  
+    socket.on('matchmaking:waiting', (info) => {  
+      addLog(`Waiting in queue for ${info.gameId} (${info.stake} ETB)...`);  
+    });  
+  
+    socket.on('matchmaking:matched', (match) => {  
+      state.activeRoom = match.room;  
+      document.getElementById('matchStatusText').textContent = `Matched in room ${match.room} (${match.stake} ETB)`;  
+      document.getElementById('simulateWinBtn').style.display = 'inline-block';  
+      addLog(`Match found! Room: ${match.room}`);  
+    });  
+  
+    socket.on('match:settled', (settled) => {  
+      addLog(`Live broadcast: Match settled for ${settled.winner_telegram_id} (+${settled.winnerPayout} ETB)`);  
+    });  
+  </script>  </body>  
+</html>
