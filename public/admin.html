@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Play - Admin Console</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #111827;
+      color: #f9fafb;
+      margin: 0;
+      padding: 16px;
+    }
+    .card {
+      background: #1f2937;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    input, button {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: none;
+      margin-top: 6px;
+    }
+    button {
+      background: #3b82f6;
+      color: #fff;
+      font-weight: bold;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Admin Console (Private)</h2>
+    <input type="password" id="adminKey" placeholder="Enter Admin Key" />
+    <button onclick="loadOverview()">Load Overview</button>
+  </div>
+
+  <div class="card">
+    <p id="commissionText">Total Platform Commission (20%): 0.00 ETB</p>
+    <pre id="pendingList">No pending requests.</pre>
+  </div>
+
+  <script>
+    async function loadOverview() {
+      const key = document.getElementById('adminKey').value;
+      const res = await fetch('/api/admin/overview', {
+        headers: { 'x-admin-key': key }
+      });
+      const data = await res.json();
+      if (data.error) {
+        alert(data.error);
+        return;
+      }
+      document.getElementById('commissionText').textContent =
+        `Total Platform Commission (20%): ${Number(data.totalCommission).toFixed(2)} ETB`;
+      document.getElementById('pendingList').textContent =
+        JSON.stringify(data.pendingWithdrawals, null, 2);
+    }
+  </script>
+</body>
+</html>
