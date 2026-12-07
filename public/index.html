@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Play - Tic-Tac-Toe Arena</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 16px;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      max-width: 270px;
+      margin: 12px auto;
+    }
+    .cell {
+      height: 80px;
+      font-size: 2rem;
+      font-weight: bold;
+      background: #334155;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button.action {
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    input, select {
+      width: 100%;
+      padding: 8px;
+      margin: 6px 0;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Nexus Play — Tic-Tac-Toe</h2>
+    <p id="playerInfo">Player: Loading...</p>
+    <p id="balanceInfo">Balance: 0.00 ETB | Locked: 0.00 ETB</p>
+  </div>
+
+  <div class="card">
+    <h3>Game Board (3x3)</h3>
+    <p id="gameStatus">Tap a cell to start playing (Stake: 20 – 20,000 ETB)</p>
+    <div class="board" id="board"></div>
+    <button class="action" onclick="resetBoard()">Reset Board</button>
+  </div>
+
+  <div class="card">
+    <h3>Wallet (Deposit & Withdraw)</h3>
+    <label>Deposit (20 – 20,000 ETB)</label>
+    <input type="number" id="depositAmount" min="20" max="20000" placeholder="Example: 100" />
+    <button class="action" onclick="handleDeposit()">Deposit Instantly</button>
+
+    <hr style="border-color:#334155; margin: 14px 0;" />
+
+    <label>Withdraw (100 – 50,000 ETB | ≤ 2,000 ETB Auto)</label>
+    <input type="number" id="withdrawAmount" min="100" max="50000" placeholder="Example: 500" />
+    <input type="text" id="withdrawAccount" placeholder="Telebirr / CBE account number" />
+    <button class="action" onclick="handleWithdraw()">Request Withdraw</button>
+    <p id="walletMsg"></p>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    let currentUser = null;
+    let boardState = Array(9).fill(null);
+    let currentTurn = 'X';
+    let gameOver = false;
+
+    const winLines = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ];
+
+    function checkWinner(b) {
+      for (const [a, c, d] of winLines) {
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+      }
+      return b.every(Boolean) ? 'DRAW' : null;
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+      boardState.forEach((val, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'cell';
+        btn.textContent = val || '';
+        btn.onclick = () => handleMove(idx);
+        boardEl.appendChild(btn);
+      });
+    }
+
+    function handleMove(idx) {
+      if (gameOver || boardState[idx]) return;
+      boardState[idx] = currentTurn;
+      const res = checkWinner(boardState);
+      if (res) {
+        gameOver = true;
+        document.getElementById('gameStatus').textContent =
+          res === 'DRAW' ? 'Match ended in a draw!' : `Winner: ${res}`;
+      } else {
+        currentTurn = currentTurn === 'X' ? 'O' : 'X';
+        document.getElementById('gameStatus').textContent = `Turn: ${currentTurn}`;
+      }
+      renderBoard();
+    }
+
+    function resetBoard() {
+      boardState = Array(9).fill(null);
+      currentTurn = 'X';
+      gameOver = false;
+      document.getElementById('gameStatus').textContent = 'Turn: X';
+      renderBoard();
+    }
+
+    function updateUserUI(u) {
+      currentUser = u;
+      document.getElementById('playerInfo').textContent = `Player: ${u.username}`;
+      document.getElementById('balanceInfo').textContent =
+        `Balance: ${Number(u.balance).toFixed(2)} ETB | Locked: ${Number(u.locked_balance).toFixed(2)} ETB`;
+    }
+
+    async function initUser() {
+      try {
+        const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+        const payload = tgUser
+          ? {
+              telegramId: String(tgUser.id),
+              username: tgUser.username || tgUser.first_name || `User_${tgUser.id}`
+            }
+          : { username: 'Player_Guest' };
+
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.user) {
+          updateUserUI(data.user);
+        } else {
+          document.getElementById('playerInfo').textContent = 'Player: Guest (Offline DB)';
+        }
+      } catch (e) {
+        document.getElementById('playerInfo').textContent = 'Player: Connection Error';
+      }
+    }
+
+    async function handleDeposit() {
+      if (!currentUser) return;
+      const amount = Number(document.getElementById('depositAmount').value);
+      const res = await fetch('/api/deposit/auto', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser.id, amount, method: 'CHAPA_AUTO' })
+      });
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById('walletMsg').textContent = data.error;
+      } else {
+        updateUserUI(data.user);
+        document.getElementById('walletMsg').textContent = 'Deposit credited automatically!';
+      }
+    }
+
+    async function handleWithdraw() {
+      if (!currentUser) return;
+      const amount = Number(document.getElementById('withdrawAmount').value);
+      const accountInfo = document.getElementById('withdrawAccount').value;
+      const res = await fetch('/api/withdraw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser.id, amount, accountInfo })
+      });
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById('walletMsg').textContent = data.error;
+      } else {
+        updateUserUI(data.user);
+        document.getElementById('walletMsg').textContent = data.autoApproved
+          ? 'Withdraw ≤ 2,000 ETB approved automatically!'
+          : 'Withdraw > 2,000 ETB is awaiting admin approval.';
+      }
+    }
+
+    renderBoard();
+    initUser();
+  </script>
+</body>
+</html>
