@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gaming Mini App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --accent: #38bdf8;
+            --green: #22c55e;
+            --text: #f8fafc;
+        }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+        }
+        .header {
+            background: var(--card);
+            padding: 15px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        .balance { font-size: 20px; font-weight: bold; color: var(--green); }
+        .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+        .tab-btn {
+            flex: 1; padding: 10px; border: none; border-radius: 8px;
+            background: var(--card); color: var(--text); font-weight: bold; cursor: pointer;
+        }
+        .tab-btn.active { background: var(--accent); color: #000; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .game-card {
+            background: var(--card); padding: 16px; border-radius: 12px;
+            text-align: center; cursor: pointer; border: 1px solid #334155;
+        }
+        .game-card:hover { border-color: var(--accent); }
+        .panel { display: none; background: var(--card); padding: 16px; border-radius: 12px; }
+        .panel.active { display: block; }
+        input, select, button.action-btn {
+            width: 100%; padding: 12px; margin-top: 10px; border-radius: 8px;
+            border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box;
+        }
+        button.action-btn {
+            background: var(--green); color: #000; font-weight: bold; border: none; cursor: pointer;
+        }
+        .badge {
+            display: inline-block; padding: 4px 8px; font-size: 11px;
+            border-radius: 6px; background: #334155; margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>
+            <div id="userName" style="font-weight:bold;">Loading...</div>
+            <div style="font-size:12px; color:#94a3b8;">Ref: <span id="userRef">-</span></div>
+        </div>
+        <div class="balance"><span id="userBalance">0.00</span> ETB</div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('gamesTab', this)">🎮 Games</button>
+        <button class="tab-btn" onclick="showTab('joinTab', this)">🔗 Room Code</button>
+        <button class="tab-btn" onclick="showTab('walletTab', this)">💰 Wallet</button>
+    </div>
+
+    <div id="gamesTab" class="panel active" style="background:transparent; padding:0;">
+        <div class="grid" id="gamesGrid"></div>
+    </div>
+
+    <div id="setupTab" class="panel">
+        <h3 id="selectedGameTitle">Select Game</h3>
+        <label>Game Mode:</label>
+        <select id="gameMode" onchange="toggleBetInput()">
+            <option value="PVP">⚔️ PvP (Multiplayer - Winner 80% / Owner 20%)</option>
+            <option value="AI">🤖 AI Computer (Winner 100%)</option>
+            <option value="DEMO">🆓 Demo (Free Practice)</option>
+        </select>
+
+        <div id="betSection">
+            <label>Bet Amount (ETB - Min 10):</label>
+            <input type="number" id="betAmount" value="20" min="10">
+        </div>
+
+        <button class="action-btn" onclick="startMatch()">Start Match</button>
+        <button class="tab-btn" style="width:100%; margin-top:8px;" onclick="showTab('gamesTab')">Back</button>
+    </div>
+
+    <div id="joinTab" class="panel">
+        <h3>Join Friend Room</h3>
+        <p style="font-size:13px; color:#94a3b8;">Enter the Room Code shared by your friend:</p>
+        <input type="text" id="joinRoomCode" placeholder="e.g. ROOM-A1B2C3">
+        <button class="action-btn" onclick="joinRoom()">Join & Play</button>
+    </div>
+
+    <div id="walletTab" class="panel">
+        <h3>Deposit (20 - 20,000 ETB)</h3>
+        <p style="font-size:12px; color:#cbd5e1;">
+            Telebirr: <b>0911XXXXXX</b> | CBE: <b>1000XXXXXXXXX</b><br>
+            After sending payment, enter your Transaction Reference ID:
+        </p>
+        <select id="depMethod">
+            <option value="TELEBIRR">Telebirr</option>
+            <option value="CBE">CBE (Commercial Bank of Ethiopia)</option>
+        </select>
+        <input type="number" id="depAmount" placeholder="Amount in ETB (20 - 20,000)">
+        <input type="text" id="depRef" placeholder="Transaction Reference ID">
+        <button class="action-btn" onclick="submitDeposit()">Submit Deposit</button>
+
+        <hr style="border-color:#334155; margin:20px 0;">
+
+        <h3>Withdrawal (200 - 50,000 ETB)</h3>
+        <select id="withMethod">
+            <option value="TELEBIRR">Telebirr</option>
+            <option value="CBE">CBE</option>
+        </select>
+        <input type="number" id="withAmount" placeholder="Amount in ETB (200 - 50,000)">
+        <input type="text" id="withAccount" placeholder="Telebirr Number or CBE Account Number">
+        <button class="action-btn" style="background:#38bdf8;" onclick="submitWithdraw()">Request Withdrawal</button>
+    </div>
+
+    <div id="arenaTab" class="panel">
+        <h3 id="arenaTitle">Game Arena</h3>
+        <div id="roomShareBox" style="display:none; background:#0f172a; padding:12px; border-radius:8px; margin-bottom:12px;">
+            <div style="font-size:13px;">Share this Room Code with your friends:</div>
+            <div id="displayRoomCode" style="font-size:20px; font-weight:bold; color:#38bdf8; margin:6px 0;"></div>
+            <button class="tab-btn" onclick="shareRoomCode()">📤 Share on Telegram</button>
+        </div>
+        <div id="gameCanvasArea" style="min-height:200px; background:#0f172a; border-radius:8px; padding:12px; text-align:center;">
+            Preparing game...
+        </div>
+    </div>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    const userId = tg.initDataUnsafe?.user?.id || 123456789;
+    let selectedGame = null;
+    let activeMatch = null;
+
+    const GAMES = [
+        { id: 'tic_tac_toe', name: 'Tic Tac Toe', type: '2 Players' },
+        { id: 'connect_4', name: 'Connect 4', type: '2 Players' },
+        { id: 'ludo', name: 'Ludo King', type: '2 Players' },
+        { id: 'dots_and_boxes', name: 'Dots & Boxes', type: '2 Players' },
+        { id: 'chess', name: 'Chess', type: '2 Players' },
+        { id: 'pool_12_ball', name: 'Pool 12-Ball', type: '6 Red vs 6 Yellow' },
+        { id: '3d_car_race', name: '2D Car Race', type: '7 Racers • 1st Wins' },
+        { id: '3d_motorcycle', name: '2D Motorcycle', type: '7 Riders • 1st Wins' },
+        { id: 'mini_militia', name: 'Mini Militia', type: '2–10 Players' }
+    ];
+
+    function renderGames() {
+        const grid = document.getElementById('gamesGrid');
+        grid.innerHTML = GAMES.map(g => `
+            <div class="game-card" onclick="selectGame('${g.id}', '${g.name}')">
+                <div style="font-weight:bold; font-size:15px;">${g.name}</div>
+                <span class="badge">${g.type}</span>
+            </div>
+        `).join('');
+    }
+
+    async function loadUser() {
+        try {
+            const res = await fetch(`/api/user/${userId}`);
+            const data = await res.json();
+            if (data.telegram_id) {
+                document.getElementById('userName').innerText = data.full_name || 'Player';
+                document.getElementById('userBalance').innerText = parseFloat(data.balance).toFixed(2);
+                document.getElementById('userRef').innerText = data.referral_code;
+            }
+        } catch (e) { console.error(e); }
+    }
+
+    function showTab(tabId, btn) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        if (btn) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+        }
+    }
+
+    function selectGame(id, name) {
+        selectedGame = { id, name };
+        document.getElementById('selectedGameTitle').innerText = name;
+        showTab('setupTab');
+    }
+
+    function toggleBetInput() {
+        const mode = document.getElementById('gameMode').value;
+        document.getElementById('betSection').style.display = mode === 'DEMO' ? 'none' : 'block';
+    }
+
+    async function startMatch() {
+        const mode = document.getElementById('gameMode').value;
+        const bet_amount = document.getElementById('betAmount').value;
+
+        const res = await fetch('/api/match/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                telegram_id: userId,
+                game_type: selectedGame.id,
+                mode,
+                bet_amount
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.error);
+
+        activeMatch = data.match;
+        loadUser();
+        openArena();
+    }
+
+    async function joinRoom() {
+        const room_code = document.getElementById('joinRoomCode').value;
+        const res = await fetch('/api/match/join', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ telegram_id: userId, room_code })
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.error);
+
+        activeMatch = data.match;
+        loadUser();
+        openArena();
+    }
+
+    function openArena() {
+        showTab('arenaTab');
+        document.getElementById('arenaTitle').innerText = `${activeMatch.game_type.toUpperCase()} (${activeMatch.mode})`;
+
+        if (activeMatch.mode === 'PVP' && activeMatch.status === 'WAITING') {
+            document.getElementById('roomShareBox').style.display = 'block';
+            document.getElementById('displayRoomCode').innerText = activeMatch.room_code;
+        } else {
+            document.getElementById('roomShareBox').style.display = 'none';
+        }
+
+        if (activeMatch.game_type === 'tic_tac_toe') initTicTacToe(activeMatch);
+        else if (activeMatch.game_type === 'connect_4') initConnect4(activeMatch);
+        else if (activeMatch.game_type === 'ludo') initLudo(activeMatch);
+        else if (activeMatch.game_type === 'dots_and_boxes') initDotsAndBoxes(activeMatch);
+        else if (activeMatch.game_type === 'chess') initChess(activeMatch);
+        else if (activeMatch.game_type === 'pool_12_ball') initPool12Ball(activeMatch);
+        else if (activeMatch.game_type === '3d_car_race') init2DCarRace(activeMatch);
+        else if (activeMatch.game_type === '3d_motorcycle') init2DMotorcycleRace(activeMatch);
+        else if (activeMatch.game_type === 'mini_militia') initMiniMilitia(activeMatch);
+    }
+
+    function shareRoomCode() {
+        const text = `Join my ${activeMatch.game_type} match! Room Code: ${activeMatch.room_code}`;
+        tg.openTelegramLink(`https://t.me/share/url?url=&text=${encodeURIComponent(text)}`);
+    }
+
+    async function submitDeposit() {
+        const res = await fetch('/api/wallet/deposit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                telegram_id: userId,
+                method: document.getElementById('depMethod').value,
+                amount: document.getElementById('depAmount').value,
+                reference_id: document.getElementById('depRef').value
+            })
+        });
+        const data = await res.json();
+        alert(data.error || data.message);
+    }
+
+    async function submitWithdraw() {
+        const res = await fetch('/api/wallet/withdraw', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                telegram_id: userId,
+                method: document.getElementById('withMethod').value,
+                amount: document.getElementById('withAmount').value,
+                account_number: document.getElementById('withAccount').value
+            })
+        });
+        const data = await res.json();
+        if (res.ok) loadUser();
+        alert(data.error || data.message);
+    }
+
+    function initTicTacToe(match) {
+        const area = document.getElementById('gameCanvasArea');
+        let board = Array(9).fill(null);
+        let currentTurn = 'X';
+        let gameOver = false;
+        const mySymbol = (match.mode === 'PVP' && String(match.player2_id) === String(userId)) ? 'O' : 'X';
+
+        function checkWinner(b) {
+            const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            for (const [a, b1, c] of lines) {
+                if (b[a] && b[a] === b[b1] && b[a] === b[c]) return b[a];
+            }
+            return b.every(v => v !== null) ? 'DRAW' : null;
+        }
+
+        async function handleEnd(sym) {
+            gameOver = true;
+            render();
+            if (sym === 'DRAW' || match.mode === 'DEMO') {
+                alert(sym === 'DRAW' ? 'Draw!' : `Winner: ${sym} (Demo)`);
+                return showTab('gamesTab');
+            }
+            const winnerId = match.mode === 'AI'
+                ? (sym === 'X' ? match.player1_id : 0)
+                : (sym === 'X' ? match.player1_id : match.player2_id);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Match Finished! Payout: ${data.payout || 0} ETB`);
+            loadUser();
+            showTab('gamesTab');
+        }
+
+        function aiMove() {
+            if (gameOver) return;
+            const empty = board.map((v, i) => v === null ? i : null).filter(v => v !== null);
+            if (!empty.length) return;
+            board[empty[Math.floor(Math.random() * empty.length)]] = 'O';
+            const res = checkWinner(board);
+            if (res) handleEnd(res);
+            else { currentTurn = 'X'; render(); }
+        }
+
+        window.tttClick = function(idx) {
+            if (gameOver || board[idx] !== null) return;
+            if (match.mode === 'PVP' && currentTurn !== mySymbol) return alert('Not your turn!');
+            if (match.mode === 'AI' && currentTurn !== 'X') return;
+            board[idx] = currentTurn;
+            const res = checkWinner(board);
+            if (res) return handleEnd(res);
+            currentTurn = currentTurn === 'X' ? 'O' : 'X';
+            render();
+            if (match.mode === 'AI' && currentTurn === 'O') setTimeout(aiMove, 400);
+        };
+
+        function render() {
+            area.innerHTML = `
+                <div style="margin-bottom:8px; font-weight:bold; color:#38bdf8;">Turn: ${currentTurn}</div>
+                <div style="display:grid; grid-template-columns:repeat(3, 75px); gap:8px; justify-content:center;">
+                    ${board.map((c, i) => `<button onclick="tttClick(${i})" style="width:75px;height:75px;font-size:28px;font-weight:bold;background:#1e293b;color:${c==='X'?'#38bdf8':'#f43f5e'};border:2px solid #475569;border-radius:10px;">${c||''}</button>`).join('')}
+                </div>
+            `;
+        }
+        render();
+    }
+
+    function initConnect4(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const ROWS = 6, COLS = 7;
+        let board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        let currentPlayer = 1, gameOver = false;
+        const myPlayer = (match.mode === 'PVP' && String(match.player2_id) === String(userId)) ? 2 : 1;
+
+        function getAvailRow(col) {
+            for (let r = ROWS - 1; r >= 0; r--) if (board[r][col] === 0) return r;
+            return -1;
+        }
+
+        function checkWin(b) {
+            const dirs = [[0,1],[1,0],[1,1],[-1,1]];
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const p = b[r][c];
+                    if (!p) continue;
+                    for (const [dr, dc] of dirs) {
+                        let cnt = 1;
+                        for (let s = 1; s < 4; s++) {
+                            const nr = r + dr*s, nc = c + dc*s;
+                            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS || b[nr][nc] !== p) break;
+                            cnt++;
+                        }
+                        if (cnt === 4) return p;
+                    }
+                }
+            }
+            return b.every(row => row.every(v => v !== 0)) ? 'DRAW' : null;
+        }
+
+        async function handleEnd(outcome) {
+            gameOver = true;
+            render();
+            if (outcome === 'DRAW' || match.mode === 'DEMO') {
+                alert(outcome === 'DRAW' ? 'Draw!' : `Winner: Player ${outcome} (Demo)`);
+                return showTab('gamesTab');
+            }
+            const winnerId = match.mode === 'AI'
+                ? (outcome === 1 ? match.player1_id : 0)
+                : (outcome === 1 ? match.player1_id : match.player2_id);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Match Finished! Payout: ${data.payout || 0} ETB`);
+            loadUser();
+            showTab('gamesTab');
+        }
+
+        function aiMove() {
+            if (gameOver) return;
+            const valid = [];
+            for (let c = 0; c < COLS; c++) if (getAvailRow(c) !== -1) valid.push(c);
+            if (!valid.length) return;
+            const col = valid[Math.floor(Math.random() * valid.length)];
+            board[getAvailRow(col)][col] = 2;
+            const out = checkWin(board);
+            if (out) handleEnd(out);
+            else { currentPlayer = 1; render(); }
+        }
+
+        window.c4Drop = function(col) {
+            if (gameOver) return;
+            if (match.mode === 'PVP' && currentPlayer !== myPlayer) return alert('Not your turn!');
+            if (match.mode === 'AI' && currentPlayer !== 1) return;
+            const r = getAvailRow(col);
+            if (r === -1) return alert('Column is full!');
+            board[r][col] = currentPlayer;
+            const out = checkWin(board);
+            if (out) return handleEnd(out);
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+            render();
+            if (match.mode === 'AI' && currentPlayer === 2) setTimeout(aiMove, 400);
+        };
+
+        function render() {
+            let cells = '';
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const v = board[r][c];
+                    const bg = v === 1 ? '#ef4444' : v === 2 ? '#eab308' : '#0f172a';
+                    cells += `<div onclick="c4Drop(${c})" style="width:36px;height:36px;border-radius:50%;background:${bg};border:2px solid #475569;cursor:pointer;"></div>`;
+                }
+            }
+            area.innerHTML = `
+                <div style="margin-bottom:8px;font-weight:bold;color:#38bdf8;">Turn: ${currentPlayer === 1 ? '🔴 Red' : '🟡 Yellow'}</div>
+                <div style="display:grid;grid-template-columns:repeat(7,36px);gap:5px;justify-content:center;background:#1d4ed8;padding:10px;border-radius:12px;width:fit-content;margin:0 auto;">${cells}</div>
+            `;
+        }
+        render();
+    }
+
+    function initLudo(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const GOAL = 50;
+        let p1 = [-1,-1,-1,-1], p2 = [-1,-1,-1,-1];
+        let turn = 1, dice = null, canRoll = true, gameOver = false;
+        const mySide = (match.mode === 'PVP' && String(match.player2_id) === String(userId)) ? 2 : 1;
+
+        const getArr = s => s === 1 ? p1 : p2;
+        const canMove = (pos, d) => pos === GOAL ? false : (pos === -1 ? d === 6 : (pos + d) <= GOAL);
+
+        async function handleEnd(winSide) {
+            gameOver = true;
+            render();
+            if (match.mode === 'DEMO') {
+                alert(`Winner: Player ${winSide} (Demo)`);
+                return showTab('gamesTab');
+            }
+            const winnerId = match.mode === 'AI'
+                ? (winSide === 1 ? match.player1_id : 0)
+                : (winSide === 1 ? match.player1_id : match.player2_id);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Match Finished! Payout: ${data.payout || 0} ETB`);
+            loadUser();
+            showTab('gamesTab');
+        }
+
+        function nextTurn(rolledSix) {
+            if (!rolledSix) turn = turn === 1 ? 2 : 1;
+            dice = null;
+            canRoll = true;
+            render();
+            if (!gameOver && match.mode === 'AI' && turn === 2) setTimeout(aiTurn, 500);
+        }
+
+        function moveToken(side, idx) {
+            const arr = getArr(side);
+            const pos = arr[idx];
+            if (!canMove(pos, dice)) return;
+            const six = dice === 6;
+            arr[idx] = (pos === -1 && six) ? 0 : pos + dice;
+            if (p1.every(x => x === GOAL)) return handleEnd(1);
+            if (p2.every(x => x === GOAL)) return handleEnd(2);
+            nextTurn(six);
+        }
+
+        function roll() {
+            if (gameOver || !canRoll) return;
+            dice = Math.floor(Math.random() * 6) + 1;
+            canRoll = false;
+            render();
+            const hasMove = getArr(turn).some(pos => canMove(pos, dice));
+            if (!hasMove) {
+                setTimeout(() => nextTurn(dice === 6), 550);
+                return false;
+            }
+            return true;
+        }
+
+        function aiTurn() {
+            if (gameOver || turn !== 2) return;
+            if (!roll()) return;
+            setTimeout(() => {
+                if (gameOver) return;
+                const movable = p2.map((pos, i) => canMove(pos, dice) ? i : -1).filter(i => i !== -1);
+                if (movable.length) moveToken(2, movable[movable.length - 1]);
+            }, 450);
+        }
+
+        window.ludoRollClick = function() {
+            if (match.mode === 'PVP' && turn !== mySide) return alert('Not your turn!');
+            if (match.mode === 'AI' && turn !== 1) return;
+            roll();
+        };
+
+        window.ludoTokenClick = function(side, idx) {
+            if (gameOver || canRoll || dice === null || side !== turn) return;
+            if (match.mode === 'PVP' && turn !== mySide) return alert('Not your token!');
+            if (match.mode === 'AI' && turn !== 1) return;
+            moveToken(side, idx);
+        };
+
+        function rowHtml(side, label, color) {
+            const arr = getArr(side);
+            return `<div style="background:#1e293b;padding:8px;border-radius:8px;margin-bottom:8px;">
+                <div style="font-size:12px;font-weight:bold;color:${color};margin-bottom:6px;">${label}</div>
+                <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+                    ${arr.map((pos, i) => {
+                        const txt = pos === -1 ? 'Yard' : (pos === GOAL ? 'HOME 🏆' : `${pos}/50`);
+                        const act = !canRoll && turn === side && canMove(pos, dice);
+                        return `<button onclick="ludoTokenClick(${side},${i})" style="padding:6px 8px;border-radius:6px;font-size:11px;font-weight:bold;background:${act?color:'#0f172a'};color:${act?'#000':'#fff'};border:1px solid ${color};">T${i+1}: ${txt}</button>`;
+                    }).join('')}
+                </div>
+            </div>`;
+        }
+
+        function render() {
+            area.innerHTML = `
+                <div style="font-weight:bold;color:#38bdf8;margin-bottom:8px;">Turn: Player ${turn} | 🎲 ${dice ?? '-'}</div>
+                <button onclick="ludoRollClick()" ${!canRoll||gameOver?'disabled':''} style="padding:8px 16px;border-radius:8px;border:none;font-weight:bold;background:#22c55e;color:#000;margin-bottom:10px;">Roll Dice</button>
+                ${rowHtml(1, '🔴 Player 1', '#ef4444')}
+                ${rowHtml(2, '🟢 Player 2 / AI', '#22c55e')}
+            `;
+        }
+        render();
+    }
+
+    function initDotsAndBoxes(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const R = 3, C = 3;
+        let hLines = Array.from({ length: R + 1 }, () => Array(C).fill(0));
+        let vLines = Array.from({ length: R }, () => Array(C + 1).fill(0));
+        let boxes = Array.from({ length: R }, () => Array(C).fill(0));
+        let turn = 1, gameOver = false;
+        const mySide = (match.mode === 'PVP' && String(match.player2_id) === String(userId)) ? 2 : 1;
+
+        function scores() {
+            let p1 = 0, p2 = 0;
+            for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+                if (boxes[r][c] === 1) p1++; else if (boxes[r][c] === 2) p2++;
+            }
+            return { p1, p2, total: p1 + p2 };
+        }
+
+        function claimBoxes(side) {
+            let gained = 0;
+            for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+                if (!boxes[r][c] && hLines[r][c] && hLines[r+1][c] && vLines[r][c] && vLines[r][c+1]) {
+                    boxes[r][c] = side;
+                    gained++;
+                }
+            }
+            return gained;
+        }
+
+        async function handleEnd() {
+            gameOver = true;
+            render();
+            const { p1, p2 } = scores();
+            if (p1 === p2 || match.mode === 'DEMO') {
+                alert(p1 === p2 ? `Draw (${p1}-${p2})` : `Winner: ${p1>p2?'P1':'P2'} (Demo)`);
+                return showTab('gamesTab');
+            }
+            const winSide = p1 > p2 ? 1 : 2;
+            const winnerId = match.mode === 'AI'
+                ? (winSide === 1 ? match.player1_id : 0)
+                : (winSide === 1 ? match.player1_id : match.player2_id);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Match Finished! Payout: ${data.payout || 0} ETB`);
+            loadUser();
+            showTab('gamesTab');
+        }
+
+        function makeLine(type, r, c) {
+            if (gameOver) return;
+            if (type === 'H') { if (hLines[r][c]) return; hLines[r][c] = turn; }
+            else { if (vLines[r][c]) return; vLines[r][c] = turn; }
+            const gained = claimBoxes(turn);
+            if (scores().total === R * C) return handleEnd();
+            if (!gained) turn = turn === 1 ? 2 : 1;
+            render();
+            if (!gameOver && match.mode === 'AI' && turn === 2) setTimeout(aiMove, 400);
+        }
+
+        function aiMove() {
+            if (gameOver || turn !== 2) return;
+            const open = [];
+            for (let r = 0; r <= R; r++) for (let c = 0; c < C; c++) if (!hLines[r][c]) open.push({ t: 'H', r, c });
+            for (let r = 0; r < R; r++) for (let c = 0; c <= C; c++) if (!vLines[r][c]) open.push({ t: 'V', r, c });
+            if (!open.length) return;
+            const pick = open[Math.floor(Math.random() * open.length)];
+            makeLine(pick.t, pick.r, pick.c);
+        }
+
+        window.dabSelectLine = function(t, r, c) {
+            if (match.mode === 'PVP' && turn !== mySide) return alert('Not your turn!');
+            if (match.mode === 'AI' && turn !== 1) return;
+            makeLine(t, r, c);
+        };
+
+        function render() {
+            const { p1, p2 } = scores();
+            let html = '';
+            for (let r = 0; r < R; r++) {
+                html += `<div style="display:flex;align-items:center;justify-content:center;">`;
+                for (let c = 0; c < C; c++) {
+                    const hc = hLines[r][c] === 1 ? '#38bdf8' : hLines[r][c] === 2 ? '#f97316' : '#334155';
+                    html += `<div style="width:9px;height:9px;border-radius:50%;background:#fff;"></div>`;
+                    html += `<button onclick="dabSelectLine('H',${r},${c})" style="width:44px;height:9px;margin:0 2px;border:none;border-radius:4px;background:${hc};padding:0;"></button>`;
+                }
+                html += `<div style="width:9px;height:9px;border-radius:50%;background:#fff;"></div></div>`;
+
+                html += `<div style="display:flex;align-items:center;justify-content:center;">`;
+                for (let c = 0; c < C; c++) {
+                    const vc = vLines[r][c] === 1 ? '#38bdf8' : vLines[r][c] === 2 ? '#f97316' : '#334155';
+                    const bo = boxes[r][c];
+                    html += `<button onclick="dabSelectLine('V',${r},${c})" style="width:9px;height:44px;margin:2px 0;border:none;border-radius:4px;background:${vc};padding:0;"></button>`;
+                    html += `<div style="width:44px;height:44px;margin:0 2px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;background:${bo===1?'rgba(56,189,248,0.25)':bo===2?'rgba(249,115,22,0.25)':'transparent'};">${bo?'P'+bo:''}</div>`;
+                }
+                const lvc = vLines[r][C] === 1 ? '#38bdf8' : vLines[r][C] === 2 ? '#f97316' : '#334155';
+                html += `<button onclick="dabSelectLine('V',${r},${C})" style="width:9px;height:44px;margin:2px 0;border:none;border-radius:4px;background:${lvc};padding:0;"></button></div>`;
+            }
+            html += `<div style="display:flex;align-items:center;justify-content:center;">`;
+            for (let c = 0; c < C; c++) {
+                const hc = hLines[R][c] === 1 ? '#38bdf8' : hLines[R][c] === 2 ? '#f97316' : '#334155';
+                html += `<div style="width:9px;height:9px;border-radius:50%;background:#fff;"></div>`;
+                html += `<button onclick="dabSelectLine('H',${R},${c})" style="width:44px;height:9px;margin:0 2px;border:none;border-radius:4px;background:${hc};padding:0;"></button>`;
+            }
+            html += `<div style="width:9px;height:9px;border-radius:50%;background:#fff;"></div></div>`;
+
+            area.innerHTML = `<div style="margin-bottom:8px;font-size:13px;">🔵 P1: <b>${p1}</b> | 🟠 P2/AI: <b>${p2}</b></div>${html}`;
+        }
+        render();
+    }
+
+    function initChess(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const GLYPHS = { wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟' };
+        let board = [
+            ['bR','bN','bB','bQ','bK','bB','bN','bR'],
+            ['bP','bP','bP','bP','bP','bP','bP','bP'],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            ['wP','wP','wP','wP','wP','wP','wP','wP'],
+            ['wR','wN','wB','wQ','wK','wB','wN','wR']
+        ];
+        let turn = 'w', sel = null, targets = [], gameOver = false;
+        const myColor = (match.mode === 'PVP' && String(match.player2_id) === String(userId)) ? 'b' : 'w';
+
+        function getMoves(b, r, c) {
+            const p = b[r][c];
+            if (!p) return [];
+            const col = p[0], t = p[1], out = [];
+            const inB = (x, y) => x >= 0 && x < 8 && y >= 0 && y < 8;
+            const add = (nr, nc) => {
+                if (!inB(nr, nc)) return false;
+                if (!b[nr][nc]) { out.push({ r: nr, c: nc }); return true; }
+                if (b[nr][nc][0] !== col) out.push({ r: nr, c: nc });
+                return false;
+            };
+            if (t === 'P') {
+                const d = col === 'w' ? -1 : 1, sr = col === 'w' ? 6 : 1;
+                if (inB(r+d, c) && !b[r+d][c]) {
+                    out.push({ r: r+d, c });
+                    if (r === sr && inB(r+d*2, c) && !b[r+d*2][c]) out.push({ r: r+d*2, c });
+                }
+                for (const dc of [-1, 1]) if (inB(r+d, c+dc) && b[r+d][c+dc] && b[r+d][c+dc][0] !== col) out.push({ r: r+d, c: c+dc });
+            } else if (t === 'N') {
+                for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+                    const nr = r+dr, nc = c+dc;
+                    if (inB(nr, nc) && (!b[nr][nc] || b[nr][nc][0] !== col)) out.push({ r: nr, c: nc });
+                }
+            } else if (t === 'K') {
+                for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+                    if (!dr && !dc) continue;
+                    const nr = r+dr, nc = c+dc;
+                    if (inB(nr, nc) && (!b[nr][nc] || b[nr][nc][0] !== col)) out.push({ r: nr, c: nc });
+                }
+            } else {
+                const dirs = [];
+                if (t === 'R' || t === 'Q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+                if (t === 'B' || t === 'Q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+                for (const [dr, dc] of dirs) {
+                    let s = 1;
+                    while (add(r + dr*s, c + dc*s)) s++;
+                }
+            }
+            return out;
+        }
+
+        function checkKing(b) {
+            let wK = false, bK = false;
+            for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+                if (b[r][c] === 'wK') wK = true;
+                if (b[r][c] === 'bK') bK = true;
+            }
+            return !wK ? 'b' : (!bK ? 'w' : null);
+        }
+
+        async function handleEnd(winCol) {
+            gameOver = true; sel = null; targets = []; render();
+            if (match.mode === 'DEMO') {
+                alert(`Winner: ${winCol === 'w' ? 'White' : 'Black'} (Demo)`);
+                return showTab('gamesTab');
+            }
+            const winnerId = match.mode === 'AI'
+                ? (winCol === 'w' ? match.player1_id : 0)
+                : (winCol === 'w' ? match.player1_id : match.player2_id);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Match Finished! Payout: ${data.payout || 0} ETB`);
+            loadUser();
+            showTab('gamesTab');
+        }
+
+        function movePiece(fr, fc, tr, tc) {
+            const p = board[fr][fc];
+            board[tr][tc] = p; board[fr][fc] = null;
+            if (p === 'wP' && tr === 0) board[tr][tc] = 'wQ';
+            if (p === 'bP' && tr === 7) board[tr][tc] = 'bQ';
+            sel = null; targets = [];
+            const winCol = checkKing(board);
+            if (winCol) return handleEnd(winCol);
+            turn = turn === 'w' ? 'b' : 'w';
+            render();
+            if (!gameOver && match.mode === 'AI' && turn === 'b') setTimeout(aiMove, 450);
+        }
+
+        function aiMove() {
+            if (gameOver || turn !== 'b') return;
+            const all = [];
+            for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+                if (board[r][c] && board[r][c][0] === 'b') {
+                    for (const m of getMoves(board, r, c)) all.push({ fr: r, fc: c, tr: m.r, tc: m.c });
+                }
+            }
+            if (all.length) {
+                const pick = all[Math.floor(Math.random() * all.length)];
+                movePiece(pick.fr, pick.fc, pick.tr, pick.tc);
+            }
+        }
+
+        window.chessSquareClick = function(r, c) {
+            if (gameOver) return;
+            if (match.mode === 'PVP' && turn !== myColor) return alert('Not your turn!');
+            if (match.mode === 'AI' && turn !== 'w') return;
+            if (sel && targets.some(t => t.r === r && t.c === c)) return movePiece(sel.r, sel.c, r, c);
+            if (board[r][c] && board[r][c][0] === turn) {
+                sel = { r, c }; targets = getMoves(board, r, c);
+            } else { sel = null; targets = []; }
+            render();
+        };
+
+        function render() {
+            let sq = '';
+            for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+                const p = board[r][c];
+                const isS = sel && sel.r === r && sel.c === c;
+                const isT = targets.some(t => t.r === r && t.c === c);
+                let bg = (r + c) % 2 === 0 ? '#cbd5e1' : '#334155';
+                if (isS) bg = '#38bdf8'; else if (isT) bg = '#22c55e';
+                sq += `<button onclick="chessSquareClick(${r},${c})" style="width:36px;height:36px;padding:0;border:none;background:${bg};color:${p&&p[0]==='w'?'#0f172a':'#f8fafc'};font-size:21px;">${p?GLYPHS[p]:''}</button>`;
+            }
+            area.innerHTML = `<div style="margin-bottom:8px;font-weight:bold;color:#38bdf8;">Turn: ${turn==='w'?'White':'Black'}</div><div style="display:grid;grid-template-columns:repeat(8,36px);justify-content:center;width:fit-content;margin:0 auto;">${sq}</div>`;
+        }
+        render();
+    }
+
+    function initPool12Ball(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const W = 320, H = 180, BALL_R = 7, POCKET_R = 13;
+        const pockets = [{x:0,y:0},{x:W/2,y:0},{x:W,y:0},{x:0,y:H},{x:W/2,y:H},{x:W,y:H}];
+
+        const balls = [{ id:'cue', group:'cue', color:'#ffffff', x:75, y:H/2, vx:0, vy:0, potted:false }];
+        const order = ['red','yellow','red','yellow','red','yellow','red','yellow','red','yellow','red','yellow'];
+        let k = 0;
+        for (let col = 0; col < 5 && k < 12; col++) {
+            const n = Math.min(col + 1, 12 - k);
+            for (let row = 0; row < n; row++) {
+                const grp = order[k++];
+                balls.push({ id:grp+k, group:grp, color:grp==='red'?'#ef4444':'#eab308', x:205+col*(BALL_R*1.8), y:H/2+(row-(n-1)/2)*(BALL_R*2.1), vx:0, vy:0, potted:false });
+            }
+        }
+
+        let turn = 1, angle = 0, sim = false, gameOver = false, raf = null;
+        const mySide = (match.mode === 'PVP' && String(match.player2_id) === String(userId)) ? 2 : 1;
+        const leftCnt = g => balls.filter(b => b.group === g && !b.potted).length;
+
+        async function handleEnd(winSide) {
+            gameOver = true;
+            if (raf) cancelAnimationFrame(raf);
+            draw();
+            if (match.mode === 'DEMO') {
+                alert(`Winner: ${winSide === 1 ? 'Red (P1)' : 'Yellow (P2)'} (Demo)`);
+                return showTab('gamesTab');
+            }
+            const winnerId = match.mode === 'AI'
+                ? (winSide === 1 ? match.player1_id : 0)
+                : (winSide === 1 ? match.player1_id : match.player2_id);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Match Finished! Payout: ${data.payout || 0} ETB`);
+            loadUser();
+            showTab('gamesTab');
+        }
+
+        function shoot(ang, pwr) {
+            const c = balls[0];
+            if (c.potted) { c.potted = false; c.x = 75; c.y = H/2; }
+            c.vx = Math.cos(ang) * pwr; c.vy = Math.sin(ang) * pwr;
+            sim = true;
+            step();
+        }
+
+        function step() {
+            if (gameOver) return;
+            let moving = false;
+            for (const b of balls) {
+                if (b.potted) continue;
+                b.x += b.vx; b.y += b.vy; b.vx *= 0.985; b.vy *= 0.985;
+                if (Math.hypot(b.vx, b.vy) < 0.08) { b.vx = 0; b.vy = 0; } else moving = true;
+                if (b.x - BALL_R < 0) { b.x = BALL_R; b.vx = Math.abs(b.vx); }
+                else if (b.x + BALL_R > W) { b.x = W - BALL_R; b.vx = -Math.abs(b.vx); }
+                if (b.y - BALL_R < 0) { b.y = BALL_R; b.vy = Math.abs(b.vy); }
+                else if (b.y + BALL_R > H) { b.y = H - BALL_R; b.vy = -Math.abs(b.vy); }
+                for (const p of pockets) if (Math.hypot(b.x - p.x, b.y - p.y) < POCKET_R) { b.potted = true; b.vx = 0; b.vy = 0; }
+            }
+            for (let i = 0; i < balls.length; i++) if (!balls[i].potted) {
+                for (let j = i + 1; j < balls.length; j++) if (!balls[j].potted) {
+                    const dx = balls[j].x - balls[i].x, dy = balls[j].y - balls[i].y, d = Math.hypot(dx, dy);
+                    if (d > 0 && d < BALL_R * 2) {
+                        const nx = dx/d, ny = dy/d, ov = (BALL_R*2 - d)/2;
+                        balls[i].x -= nx*ov; balls[i].y -= ny*ov; balls[j].x += nx*ov; balls[j].y += ny*ov;
+                        const imp = -((balls[j].vx - balls[i].vx)*nx + (balls[j].vy - balls[i].vy)*ny);
+                        if (imp > 0) { balls[i].vx -= imp*nx; balls[i].vy -= imp*ny; balls[j].vx += imp*nx; balls[j].vy += imp*ny; }
+                    }
+                }
+            }
+            draw();
+            if (moving) raf = requestAnimationFrame(step);
+            else {
+                sim = false;
+                if (leftCnt('red') === 0) return handleEnd(1);
+                if (leftCnt('yellow') === 0) return handleEnd(2);
+                if (balls[0].potted) { balls[0].potted = false; balls[0].x = 75; balls[0].y = H/2; }
+                turn = turn === 1 ? 2 : 1;
+                hud(); draw();
+                if (!gameOver && match.mode === 'AI' && turn === 2) {
+                    setTimeout(() => {
+                        const ty = balls.find(b => b.group === 'yellow' && !b.potted);
+                        shoot(ty ? Math.atan2(ty.y - balls[0].y, ty.x - balls[0].x) : Math.random()*6.28, 9.5);
+                    }, 550);
+                }
+            }
+        }
+
+        function draw() {
+            const cv = document.getElementById('poolCanvas');
+            if (!cv) return;
+            const ctx = cv.getContext('2d');
+            ctx.fillStyle = '#15803d'; ctx.fillRect(0, 0, W, H);
+            for (const p of pockets) { ctx.fillStyle = '#090d16'; ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_R, 0, Math.PI*2); ctx.fill(); }
+            if (!sim && !gameOver && !balls[0].potted) {
+                ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath();
+                ctx.moveTo(balls[0].x, balls[0].y); ctx.lineTo(balls[0].x + Math.cos(angle)*45, balls[0].y + Math.sin(angle)*45); ctx.stroke();
+            }
+            for (const b of balls) if (!b.potted) {
+                ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        function hud() {
+            const el = document.getElementById('poolHud');
+            if (el) el.innerHTML = `🔴 Red: <b>${leftCnt('red')}/6</b> | 🟡 Yellow: <b>${leftCnt('yellow')}/6</b> | Turn: <b>P${turn}</b>`;
+        }
+
+        window.poolAdjustAngle = d => { if (!sim && !gameOver) { angle += (d*Math.PI)/180; draw(); } };
+        window.poolShoot = () => {
+            if (sim || gameOver) return;
+            if (match.mode === 'PVP' && turn !== mySide) return alert('Not your turn!');
+            if (match.mode === 'AI' && turn !== 1) return;
+            shoot(angle, parseFloat(document.getElementById('poolPowerRange')?.value || 8));
+        };
+
+        area.innerHTML = `
+            <div id="poolHud" style="margin-bottom:8px;font-size:12px;"></div>
+            <canvas id="poolCanvas" width="${W}" height="${H}" style="border:4px solid #78350f;border-radius:10px;max-width:100%;display:block;margin:0 auto 8px;"></canvas>
+            <div style="display:flex;gap:8px;justify-content:center;margin-bottom:6px;">
+                <button onclick="poolAdjustAngle(-12)" class="tab-btn" style="flex:0 0 auto;padding:8px 12px;">↺</button>
+                <button onclick="poolAdjustAngle(12)" class="tab-btn" style="flex:0 0 auto;padding:8px 12px;">↻</button>
+                <button onclick="poolShoot()" class="action-btn" style="width:auto;margin-top:0;padding:8px 16px;">🎱 Shoot</button>
+            </div>
+            <input id="poolPowerRange" type="range" min="4" max="14" value="8" style="width:150px;">
+        `;
+        hud(); draw();
+    }
+
+    function init2DCarRace(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const W = 320, H = 360, FINISH_D = 900;
+        const PAL = [
+            { body:'#0284c7', wing:'#38bdf8', accent:'#ffffff' },
+            { body:'#eab308', wing:'#facc15', accent:'#0f172a' },
+            { body:'#dc2626', wing:'#ef4444', accent:'#ffffff' },
+            { body:'#16a34a', wing:'#22c55e', accent:'#fef08a' },
+            { body:'#9333ea', wing:'#a855f7', accent:'#f8fafc' },
+            { body:'#ea580c', wing:'#f97316', accent:'#0f172a' },
+            { body:'#0d9488', wing:'#14b8a6', accent:'#ffffff' }
+        ];
+        const playersArr = Array.isArray(match.players) ? match.players : [Number(userId)];
+        const roadL = 54, roadR = W - 54, roadW = roadR - roadL;
+
+        const racers = Array.from({ length: 7 }, (_, i) => ({
+            index: i, id: playersArr[i] || (i===0?Number(userId):0),
+            label: i===0 ? 'You (Car #1)' : `Racer #${i+1}`, isHuman: i===0,
+            x: roadL + ((i+0.5)/7)*roadW, dist: 0, spd: 0,
+            maxSpd: i===0 ? 6.0 : (5.1 + Math.random()*0.85), nitro: 100, pal: PAL[i]
+        }));
+
+        let done = false, raf = null, keys = { left:false, right:false, nitro:false };
+
+        async function handleEnd(win) {
+            if (done) return; done = true; if (raf) cancelAnimationFrame(raf); draw();
+            if (match.mode === 'DEMO') { alert(`🥇 1st Place: ${win.label} (Demo)`); return showTab('gamesTab'); }
+            const winnerId = win.isHuman ? match.player1_id : (win.id || 0);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `1st Place: ${win.label} | Payout: ${data.payout || 0} ETB`);
+            loadUser(); showTab('gamesTab');
+        }
+
+        function update() {
+            if (done) return;
+            const me = racers[0];
+            if (keys.left) me.x = Math.max(roadL+15, me.x - 3.6);
+            if (keys.right) me.x = Math.min(roadR-15, me.x + 3.6);
+            const boosting = keys.nitro && me.nitro > 2;
+            me.nitro = boosting ? Math.max(0, me.nitro - 1.2) : Math.min(100, me.nitro + 0.35);
+            me.spd += ((boosting ? me.maxSpd*1.32 : me.maxSpd) - me.spd) * 0.07;
+            me.dist += me.spd;
+            if (me.dist >= FINISH_D) { me.dist = FINISH_D; return handleEnd(me); }
+
+            for (let i = 1; i < 7; i++) {
+                const r = racers[i];
+                r.spd += ((r.maxSpd * (Math.random()<0.03?1.14:1)) - r.spd) * 0.05;
+                r.dist += r.spd;
+                r.x = Math.max(roadL+15, Math.min(roadR-15, r.x + Math.sin((r.dist+i*50)*0.018)*1.1));
+                if (r.dist >= FINISH_D) { r.dist = FINISH_D; return handleEnd(r); }
+            }
+        }
+
+        function drawCar(ctx, x, y, pal, isP) {
+            ctx.save(); ctx.translate(x, y);
+            ctx.fillStyle = 'rgba(15,23,42,0.35)'; ctx.fillRect(-10, -20, 23, 44);
+            ctx.fillStyle = '#1e293b'; ctx.fillRect(-13,-14,5,8); ctx.fillRect(8,-14,5,8); ctx.fillRect(-14,7,6,10); ctx.fillRect(8,7,6,10);
+            ctx.fillStyle = pal.wing; ctx.fillRect(-11,-22,22,4);
+            ctx.fillStyle = pal.body; ctx.beginPath(); ctx.moveTo(0,-23); ctx.lineTo(8,-6); ctx.lineTo(9,17); ctx.lineTo(-9,17); ctx.lineTo(-8,-6); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = pal.accent; ctx.fillRect(-2,-15,4,11);
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(0,1,3.5,6,0,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle = pal.wing; ctx.fillRect(-10,17,20,4);
+            if (isP) { ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0,-28,3.5,0,Math.PI*2); ctx.fill(); }
+            ctx.restore();
+        }
+
+        function draw() {
+            const cv = document.getElementById('race2dCanvas'); if (!cv) return;
+            const ctx = cv.getContext('2d'), me = racers[0];
+            ctx.fillStyle = '#4ea819'; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#8b8d91'; ctx.fillRect(roadL, 0, roadW, H);
+            const sc = (me.dist * 1.4) % 48;
+            for (let y = -48 + sc; y < H + 24; y += 24) {
+                const red = Math.abs(Math.floor((y - sc)/24)) % 2 === 0;
+                ctx.fillStyle = red ? '#dc2626' : '#ffffff';
+                ctx.fillRect(roadL-7, y, 7, 24); ctx.fillRect(roadR, y, 7, 24);
+                if (red) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(roadL + roadW/3 - 1.5, y, 3, 18);
+                    ctx.fillRect(roadL + (roadW*2)/3 - 1.5, y, 3, 18);
+                }
+            }
+            const rem = FINISH_D - me.dist;
+            if (rem <= 240) {
+                const fy = 220 - (rem/240)*250, cw = roadW/12;
+                for (let r = 0; r < 2; r++) for (let c = 0; c < 12; c++) {
+                    ctx.fillStyle = (r+c)%2===0 ? '#fff' : '#1e293b';
+                    ctx.fillRect(roadL + c*cw, fy + r*4, cw, 4);
+                }
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('FINISH', W/2, fy-5);
+            }
+            for (const r of racers) {
+                const sy = 260 - (r.dist - me.dist)*1.3;
+                if (sy >= -40 && sy <= H+40) drawCar(ctx, r.x, sy, r.pal, r.isHuman);
+            }
+            const rk = [...racers].sort((a,b)=>b.dist-a.dist).findIndex(x=>x.isHuman)+1;
+            ctx.fillStyle = 'rgba(15,23,42,0.82)'; ctx.fillRect(6,6,W-12,26);
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`🏆 ${rk}/7`, 12, 23);
+            ctx.textAlign = 'center'; ctx.fillText(`🏁 ${Math.floor(me.dist)}/${FINISH_D}m`, W/2, 23);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#38bdf8'; ctx.fillText(`⚡ ${Math.floor(me.nitro)}%`, W-12, 23);
+        }
+
+        function loop() { if (done) return; update(); draw(); raf = requestAnimationFrame(loop); }
+        window.race2dSetKey = (k, v) => { keys[k] = v; };
+        area.innerHTML = `
+            <canvas id="race2dCanvas" width="${W}" height="${H}" style="border:3px solid #334155;border-radius:12px;max-width:100%;display:block;margin:0 auto 8px;"></canvas>
+            <div style="display:flex;gap:8px;">
+                <button onmousedown="race2dSetKey('left',true)" onmouseup="race2dSetKey('left',false)" ontouchstart="race2dSetKey('left',true)" ontouchend="race2dSetKey('left',false)" class="tab-btn">⬅️ Left</button>
+                <button onmousedown="race2dSetKey('nitro',true)" onmouseup="race2dSetKey('nitro',false)" ontouchstart="race2dSetKey('nitro',true)" ontouchend="race2dSetKey('nitro',false)" class="action-btn" style="margin-top:0;background:#f59e0b;">🔥 NITRO</button>
+                <button onmousedown="race2dSetKey('right',true)" onmouseup="race2dSetKey('right',false)" ontouchstart="race2dSetKey('right',true)" ontouchend="race2dSetKey('right',false)" class="tab-btn">Right ➡️</button>
+            </div>
+        `;
+        loop();
+    }
+
+    function init2DMotorcycleRace(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const W = 320, H = 360, FINISH_D = 900;
+        const PAL = [
+            { body:'#0284c7', fairing:'#38bdf8', helmet:'#ffffff' },
+            { body:'#eab308', fairing:'#facc15', helmet:'#0f172a' },
+            { body:'#dc2626', fairing:'#ef4444', helmet:'#ffffff' },
+            { body:'#16a34a', fairing:'#22c55e', helmet:'#fef08a' },
+            { body:'#9333ea', fairing:'#a855f7', helmet:'#f8fafc' },
+            { body:'#ea580c', fairing:'#f97316', helmet:'#0f172a' },
+            { body:'#db2777', fairing:'#f472b6', helmet:'#ffffff' }
+        ];
+        const playersArr = Array.isArray(match.players) ? match.players : [Number(userId)];
+        const roadL = 54, roadR = W - 54, roadW = roadR - roadL;
+
+        const riders = Array.from({ length: 7 }, (_, i) => ({
+            index: i, id: playersArr[i] || (i===0?Number(userId):0),
+            label: i===0 ? 'You (Moto #1)' : `Rider #${i+1}`, isHuman: i===0,
+            x: roadL + ((i+0.5)/7)*roadW, lean: 0, dist: 0, spd: 0,
+            maxSpd: i===0 ? 6.2 : (5.2 + Math.random()*0.85), nitro: 100, pal: PAL[i]
+        }));
+
+        let done = false, raf = null, keys = { left:false, right:false, nitro:false };
+
+        async function handleEnd(win) {
+            if (done) return; done = true; if (raf) cancelAnimationFrame(raf); draw();
+            if (match.mode === 'DEMO') { alert(`🥇 1st Place: ${win.label} (Demo)`); return showTab('gamesTab'); }
+            const winnerId = win.isHuman ? match.player1_id : (win.id || 0);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `1st Place: ${win.label} | Payout: ${data.payout || 0} ETB`);
+            loadUser(); showTab('gamesTab');
+        }
+
+        function update() {
+            if (done) return;
+            const me = riders[0];
+            me.lean = 0;
+            if (keys.left) { me.x = Math.max(roadL+14, me.x - 3.8); me.lean = -0.18; }
+            if (keys.right) { me.x = Math.min(roadR-14, me.x + 3.8); me.lean = 0.18; }
+            const boosting = keys.nitro && me.nitro > 2;
+            me.nitro = boosting ? Math.max(0, me.nitro - 1.2) : Math.min(100, me.nitro + 0.35);
+            me.spd += ((boosting ? me.maxSpd*1.34 : me.maxSpd) - me.spd) * 0.075;
+            me.dist += me.spd;
+            if (me.dist >= FINISH_D) { me.dist = FINISH_D; return handleEnd(me); }
+
+            for (let i = 1; i < 7; i++) {
+                const r = riders[i];
+                r.spd += ((r.maxSpd * (Math.random()<0.03?1.15:1)) - r.spd) * 0.055;
+                r.dist += r.spd;
+                const wv = Math.sin((r.dist+i*55)*0.02)*1.2;
+                r.lean = wv * 0.12;
+                r.x = Math.max(roadL+14, Math.min(roadR-14, r.x + wv));
+                if (r.dist >= FINISH_D) { r.dist = FINISH_D; return handleEnd(r); }
+            }
+        }
+
+        function drawMoto(ctx, x, y, lean, pal, isP) {
+            ctx.save(); ctx.translate(x, y); ctx.rotate(lean);
+            ctx.fillStyle = 'rgba(15,23,42,0.35)'; ctx.beginPath(); ctx.ellipse(3,2,7,17,0,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#0f172a'; ctx.fillRect(-3.5,-19,7,8); ctx.fillRect(-4,11,8,9);
+            ctx.strokeStyle = '#334155'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-9,-9); ctx.lineTo(9,-9); ctx.stroke();
+            ctx.fillStyle = pal.body; ctx.beginPath(); ctx.moveTo(0,-16); ctx.lineTo(6,-5); ctx.lineTo(5,12); ctx.lineTo(-5,12); ctx.lineTo(-6,-5); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = pal.fairing; ctx.fillRect(-2,-11,4,15);
+            ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.ellipse(0,1,8,4,0,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle = pal.helmet; ctx.beginPath(); ctx.arc(0,-1,4.5,0,Math.PI*2); ctx.fill();
+            if (isP) { ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0,-24,3.5,0,Math.PI*2); ctx.fill(); }
+            ctx.restore();
+        }
+
+        function draw() {
+            const cv = document.getElementById('moto2dCanvas'); if (!cv) return;
+            const ctx = cv.getContext('2d'), me = riders[0];
+            ctx.fillStyle = '#4ea819'; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#8b8d91'; ctx.fillRect(roadL, 0, roadW, H);
+            const sc = (me.dist * 1.45) % 48;
+            for (let y = -48 + sc; y < H + 24; y += 24) {
+                const red = Math.abs(Math.floor((y - sc)/24)) % 2 === 0;
+                ctx.fillStyle = red ? '#dc2626' : '#ffffff';
+                ctx.fillRect(roadL-7, y, 7, 24); ctx.fillRect(roadR, y, 7, 24);
+                if (red) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(roadL + roadW/3 - 1.5, y, 3, 18);
+                    ctx.fillRect(roadL + (roadW*2)/3 - 1.5, y, 3, 18);
+                }
+            }
+            const rem = FINISH_D - me.dist;
+            if (rem <= 240) {
+                const fy = 220 - (rem/240)*250, cw = roadW/12;
+                for (let r = 0; r < 2; r++) for (let c = 0; c < 12; c++) {
+                    ctx.fillStyle = (r+c)%2===0 ? '#fff' : '#1e293b';
+                    ctx.fillRect(roadL + c*cw, fy + r*4, cw, 4);
+                }
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('FINISH', W/2, fy-5);
+            }
+            for (const r of riders) {
+                const sy = 260 - (r.dist - me.dist)*1.3;
+                if (sy >= -40 && sy <= H+40) drawMoto(ctx, r.x, sy, r.lean, r.pal, r.isHuman);
+            }
+            const rk = [...riders].sort((a,b)=>b.dist-a.dist).findIndex(x=>x.isHuman)+1;
+            ctx.fillStyle = 'rgba(15,23,42,0.82)'; ctx.fillRect(6,6,W-12,26);
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`🏆 ${rk}/7`, 12, 23);
+            ctx.textAlign = 'center'; ctx.fillText(`🏁 ${Math.floor(me.dist)}/${FINISH_D}m`, W/2, 23);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#38bdf8'; ctx.fillText(`⚡ ${Math.floor(me.nitro)}%`, W-12, 23);
+        }
+
+        function loop() { if (done) return; update(); draw(); raf = requestAnimationFrame(loop); }
+        window.motoSetKey = (k, v) => { keys[k] = v; };
+        area.innerHTML = `
+            <canvas id="moto2dCanvas" width="${W}" height="${H}" style="border:3px solid #334155;border-radius:12px;max-width:100%;display:block;margin:0 auto 8px;"></canvas>
+            <div style="display:flex;gap:8px;">
+                <button onmousedown="motoSetKey('left',true)" onmouseup="motoSetKey('left',false)" ontouchstart="motoSetKey('left',true)" ontouchend="motoSetKey('left',false)" class="tab-btn">⬅️ Left</button>
+                <button onmousedown="motoSetKey('nitro',true)" onmouseup="motoSetKey('nitro',false)" ontouchstart="motoSetKey('nitro',true)" ontouchend="motoSetKey('nitro',false)" class="action-btn" style="margin-top:0;background:#f59e0b;">🔥 NITRO</button>
+                <button onmousedown="motoSetKey('right',true)" onmouseup="motoSetKey('right',false)" ontouchstart="motoSetKey('right',true)" ontouchend="motoSetKey('right',false)" class="tab-btn">Right ➡️</button>
+            </div>
+        `;
+        loop();
+    }
+
+    function initMiniMilitia(match) {
+        const area = document.getElementById('gameCanvasArea');
+        const W = 330, H = 310, GRAV = 0.24, THRUST = -0.52, WIN_KILLS = 5;
+        const nFighters = Math.min(10, Math.max(2,
+            Array.isArray(match.players) && match.players.length >= 2 ? match.players.length : 10
+        ));
+        const COLORS = ['#4d7c0f','#0284c7','#dc2626','#eab308','#9333ea','#ea580c','#0d9488','#db2777','#4f46e5','#65a30d'];
+        const plats = [
+            { x:0, y:272, w:330, h:38 },
+            { x:18, y:190, w:95, h:13 },
+            { x:217, y:190, w:95, h:13 },
+            { x:115, y:122, w:100, h:13 }
+        ];
+        const playersArr = Array.isArray(match.players) ? match.players : [Number(userId)];
+
+        const fighters = Array.from({ length: nFighters }, (_, i) => ({
+            index: i, id: playersArr[i] || (i===0?Number(userId):0),
+            label: i===0 ? 'You' : `P${i+1}`, isHuman: i===0,
+            x: 35 + ((i*29) % (W-70)), y: i%2===0 ? 140 : 220,
+            vx: 0, vy: 0, w: 18, h: 24, facing: i%2===0?1:-1,
+            hp: 100, fuel: 100, kills: 0, color: COLORS[i%COLORS.length], timer: Math.floor(Math.random()*35)
+        }));
+
+        let bullets = [], done = false, raf = null, cd = 0;
+        let ctrl = { left:false, right:false, jet:false, fire:false };
+
+        async function handleEnd(winF) {
+            if (done) return; done = true; if (raf) cancelAnimationFrame(raf); draw();
+            if (match.mode === 'DEMO') { alert(`🏆 Winner: ${winF.label} (${winF.kills} kills) - Demo`); return showTab('gamesTab'); }
+            const winnerId = winF.isHuman ? match.player1_id : (winF.id || 0);
+            const res = await fetch('/api/match/finish', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ match_id: match.id, winner_id: winnerId })
+            });
+            const data = await res.json();
+            alert(data.error || `Winner: ${winF.label} | Payout: ${data.payout || 0} ETB`);
+            loadUser(); showTab('gamesTab');
+        }
+
+        function phys(f, ml, mr, uj, df) {
+            if (ml) { f.vx = -2.6; f.facing = -1; }
+            else if (mr) { f.vx = 2.6; f.facing = 1; }
+            else f.vx *= 0.75;
+
+            if (uj && f.fuel > 1) { f.vy = Math.max(-4.5, f.vy + THRUST); f.fuel = Math.max(0, f.fuel - 1.1); }
+            else { f.vy += GRAV; if (f.vy > 0) f.fuel = Math.min(100, f.fuel + 0.35); }
+
+            const py = f.y;
+            f.x = Math.max(12, Math.min(W-12, f.x + f.vx));
+            f.y = Math.max(14, f.y + f.vy);
+
+            for (const p of plats) {
+                if (f.x + f.w/2 > p.x && f.x - f.w/2 < p.x + p.w && f.vy >= 0 && py + f.h/2 <= p.y + 5 && f.y + f.h/2 >= p.y) {
+                    f.y = p.y - f.h/2; f.vy = 0; f.fuel = Math.min(100, f.fuel + 0.8);
+                }
+            }
+            if (df) bullets.push({ owner: f.index, x: f.x + f.facing*14, y: f.y - 3, vx: f.facing*7.5, life: 55 });
+        }
+
+        function step() {
+            if (done) return;
+            if (cd > 0) cd--;
+            const me = fighters[0];
+            const canF = ctrl.fire && cd === 0;
+            phys(me, ctrl.left, ctrl.right, ctrl.jet, canF);
+            if (canF) cd = 10;
+
+            for (let i = 1; i < fighters.length; i++) {
+                const b = fighters[i];
+                if (--b.timer <= 0) { b.timer = 20 + Math.floor(Math.random()*30); b.facing = Math.random()<0.5?-1:1; }
+                phys(b, b.facing===-1&&Math.random()<0.65, b.facing===1&&Math.random()<0.65, b.y>205&&Math.random()<0.35, Math.random()<0.045);
+            }
+
+            const nextB = [];
+            for (const bl of bullets) {
+                bl.x += bl.vx;
+                if (--bl.life <= 0 || bl.x < 0 || bl.x > W) continue;
+                let hit = false;
+                for (const f of fighters) {
+                    if (f.index !== bl.owner && Math.abs(bl.x - f.x) < 11 && Math.abs(bl.y - f.y) < 14) {
+                        f.hp -= 25; hit = true;
+                        if (f.hp <= 0) {
+                            const k = fighters[bl.owner];
+                            if (k && ++k.kills >= WIN_KILLS) { handleEnd(k); return; }
+                            f.hp = 100; f.fuel = 100; f.x = 35 + Math.random()*(W-70); f.y = 60 + Math.random()*120;
+                        }
+                        break;
+                    }
+                }
+                if (!hit) nextB.push(bl);
+            }
+            bullets = nextB;
+        }
+
+        function drawSoldier(ctx, f) {
+            ctx.save(); ctx.translate(f.x, f.y);
+            if (f.vy < -0.5) { ctx.fillStyle = '#f97316'; ctx.fillRect(-f.facing*8 - 2, 7, 5, 8); }
+            ctx.fillStyle = '#334155'; ctx.fillRect(-5,5,4,7); ctx.fillRect(1,5,4,7);
+            ctx.fillStyle = f.color; ctx.fillRect(-6,-4,12,10);
+            ctx.fillStyle = '#f1c27d'; ctx.beginPath(); ctx.arc(0,-10,6.5,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#451a03'; ctx.fillRect(-5,-8,10,4);
+            ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(0,-12,7.2,Math.PI,0); ctx.fill();
+            ctx.fillStyle = '#1e293b'; ctx.fillRect(f.facing>0?2:-14,-2,12,4);
+            ctx.fillStyle = '#0f172a'; ctx.fillRect(-9,-23,18,3);
+            ctx.fillStyle = f.hp>40?'#22c55e':'#ef4444'; ctx.fillRect(-9,-23,18*(f.hp/100),3);
+            ctx.restore();
+        }
+
+        function draw() {
+            const cv = document.getElementById('mmCanvas'); if (!cv) return;
+            const ctx = cv.getContext('2d');
+            ctx.fillStyle = '#93c5fd'; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#84a95c'; ctx.fillRect(0, 140, W, H-140);
+            for (const p of plats) {
+                ctx.fillStyle = '#57534e'; ctx.fillRect(p.x, p.y, p.w, p.h);
+                ctx.fillStyle = '#4d7c0f'; ctx.fillRect(p.x, p.y, p.w, 4);
+            }
+            ctx.fillStyle = '#fef08a';
+            for (const bl of bullets) { ctx.beginPath(); ctx.arc(bl.x, bl.y, 2.8, 0, Math.PI*2); ctx.fill(); }
+            for (const f of fighters) drawSoldier(ctx, f);
+            const me = fighters[0];
+            ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(6,6,W-12,25);
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`🔫 Kills: ${me.kills}/${WIN_KILLS}`, 12, 22);
+            ctx.textAlign = 'center'; ctx.fillText(`👥 ${nFighters} Players`, W/2, 22);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#38bdf8'; ctx.fillText(`🚀 ${Math.floor(me.fuel)}%`, W-12, 22);
+        }
+
+        function loop() { if (done) return; step(); draw(); raf = requestAnimationFrame(loop); }
+        window.mmSetCtrl = (k, v) => { ctrl[k] = v; };
+        area.innerHTML = `
+            <canvas id="mmCanvas" width="${W}" height="${H}" style="border:3px solid #334155;border-radius:12px;max-width:100%;display:block;margin:0 auto 8px;"></canvas>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+                <button onmousedown="mmSetCtrl('left',true)" onmouseup="mmSetCtrl('left',false)" ontouchstart="mmSetCtrl('left',true)" ontouchend="mmSetCtrl('left',false)" class="tab-btn">⬅️</button>
+                <button onmousedown="mmSetCtrl('right',true)" onmouseup="mmSetCtrl('right',false)" ontouchstart="mmSetCtrl('right',true)" ontouchend="mmSetCtrl('right',false)" class="tab-btn">➡️</button>
+                <button onmousedown="mmSetCtrl('jet',true)" onmouseup="mmSetCtrl('jet',false)" ontouchstart="mmSetCtrl('jet',true)" ontouchend="mmSetCtrl('jet',false)" class="action-btn" style="margin-top:0;background:#f97316;">🚀 JET</button>
+                <button onmousedown="mmSetCtrl('fire',true)" onmouseup="mmSetCtrl('fire',false)" ontouchstart="mmSetCtrl('fire',true)" ontouchend="mmSetCtrl('fire',false)" class="action-btn" style="margin-top:0;background:#ef4444;color:#fff;">🔫 FIRE</button>
+            </div>
+        `;
+        loop();
+    }
+
+    renderGames();
+    loadUser();
+</script>
+</body>
+</html>
