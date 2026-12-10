@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Neon Car Race</title>
+<meta name="claude:search" content="A neon top-down race with 5 differently coloured cars on a wide five-lane purple road with start and finish lines and huge SLOW zones. Steer with a joystick, hold gas, avoid skids and the glowing X mark. Single player against 4 computer cars, or two players (PvP) plus 3 computer cars, with live ranking and final standings.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+<script src="live_race_bridge.js"></script>
+<style>
+:root{--bg:#2b2a6b;--ink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1b4a}}
+:root[data-theme="dark"]{--bg:#1c1b4a}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#w{position:relative;height:100%;max-width:560px;margin:auto}
+canvas{width:100%;height:100%;display:block}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#3b3aa0cc,#0c0b2ae6);text-align:center;padding:20px;box-sizing:border-box;overflow:auto}
+button{font:700 18px system-ui,sans-serif;padding:15px 22px;border:0;border-radius:16px;background:linear-gradient(135deg,#ff2d6f,#ff7a4d);color:#fff;margin-top:12px;width:min(300px,86%);box-shadow:0 8px 24px #ff2d6f55;cursor:pointer}
+button.b{background:linear-gradient(135deg,#5a55ff,#35c8ff);box-shadow:0 8px 24px #5a55ff55}
+h1{margin:0 0 4px;font-size:36px;letter-spacing:1px;background:linear-gradient(90deg,#ff5a8a,#9d8cff,#5be0ff);-webkit-background-clip:text;background-clip:text;color:transparent;font-style:italic}
+h2{margin:0 0 10px;font-size:28px}
+p{margin:4px 0;opacity:.85;font-size:14px;max-width:340px}
+.r{display:flex;justify-content:space-between;width:min(280px,80%);padding:8px 12px;margin:3px 0;border-radius:10px;background:#ffffff14;font-weight:600}
+
+/* --- MODULAR TELEGRAM PVP & WALLET OVERLAY (DOES NOT ALTER CORE GAME) --- */
+#tg-hud{position:absolute;top:24px;left:12px;right:12px;z-index:40;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.tg-pill{pointer-events:auto;background:rgba(12,11,42,0.88);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.18);border-radius:999px;padding:6px 14px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,0.4)}
+.tg-btn-sm{background:linear-gradient(135deg,#2de08a,#17a663);color:#061a10;border:none;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;cursor:pointer;margin:0;width:auto;box-shadow:none}
+.tg-btn-pvp{background:linear-gradient(135deg,#ff2d6f,#9d4edd);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:800;cursor:pointer;margin:0;width:auto;box-shadow:0 4px 14px rgba(255,45,111,0.4)}
+#tg-modal{position:absolute;inset:0;z-index:50;background:rgba(10,9,34,0.92);backdrop-filter:blur(12px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;overflow-y:auto}
+.tg-card{background:#191848;border:1px solid rgba(255,255,255,0.15);border-radius:20px;padding:20px;width:100%;max-width:380px;box-shadow:0 16px 40px rgba(0,0,0,0.6);text-align:left}
+.tg-tabs{display:flex;gap:8px;margin-bottom:16px}
+.tg-tab{flex:1;padding:10px;border-radius:12px;background:rgba(255,255,255,0.08);color:#fff;font-size:13px;font-weight:700;border:1px solid transparent;margin:0;width:auto;box-shadow:none}
+.tg-tab.active{background:linear-gradient(135deg,#5a55ff,#35c8ff);border-color:#fff4}
+.tg-methods{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.tg-method{padding:12px;border-radius:12px;background:rgba(255,255,255,0.06);border:2px solid rgba(255,255,255,0.12);cursor:pointer;text-align:center;font-weight:700;font-size:13px}
+.tg-method.selected{border-color:#2de08a;background:rgba(45,224,138,0.15)}
+.tg-input{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.3);color:#fff;font-size:15px;font-weight:700;margin:6px 0 12px}
+.tg-label{font-size:12px;opacity:0.8;font-weight:600;display:block}
+.tg-slot{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.07);margin-bottom:8px;font-size:13px;font-weight:600}
+.tg-badge{padding:3px 8px;border-radius:6px;font-size:11px;font-weight:800}
+.tg-close{background:rgba(255,255,255,0.15);box-shadow:none;width:100%;margin-top:10px;padding:12px;font-size:15px}
+.tg-prize-box{background:linear-gradient(135deg,rgba(255,201,51,0.2),rgba(255,45,111,0.2));border:1px solid #ffc93366;border-radius:14px;padding:12px;text-align:center;margin-bottom:14px}
+</style></head><body>
+<div id="w">
+  <canvas id="c"></canvas>
+  <div id="ov"></div>
+
+  <!-- MODULAR TELEGRAM HUD & OVERLAY (ENGLISH UI) -->
+  <div id="tg-hud">
+    <div class="tg-pill">
+      <span>💰 <span id="tg-bal">0.00</span> ETB</span>
+      <button class="tg-btn-sm" onclick="TG_APP.openWallet('deposit')">+ Wallet</button>
+    </div>
+    <button class="tg-btn-pvp" onclick="TG_APP.openPvP()">🏆 5P PvP Room</button>
+  </div>
+
+  <div id="tg-modal">
+    <div class="tg-card" id="tg-modal-body"></div>
+  </div>
+</div>
+
+<!-- ORIGINAL CORE GAME SCRIPT (UNMODIFIED) -->
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),ov=document.getElementById('ov');
+let W,H,mode=0,st='menu',cars=[],zones=[],cd=0,t=0,cam=0,mist={},marks=[],sets=[],spark=[],finN=0;
+const L=7500,MAXV=13,RL=.04,RR=.96,N=5;
+const DEF=[['#ff2d5a','Diimaa',0],['#ffc933','Keelloo',0],['#2de08a','Magariisa',1],['#ff8a2d','Burtukaana',0],['#6f6bff','Cuquliisa',1]];
+function rs(){W=c.width=c.clientWidth;H=c.height=c.clientHeight;layout()}
+function layout(){const R=Math.min(W*.1,52),g=Math.min(W*.075,40),yy=H-R-26;
+sets=mode==2?[{p:0,jx:W*.13,gx:W*.39},{p:4,jx:W*.61,gx:W*.87}]:[{p:4,jx:W*.17,gx:W*.84}];
+sets.forEach(s=>{s.R=R;s.g=g;s.y=yy;s.joy=0;s.gas=false;s.jid=null;s.gid=null})}
+addEventListener('resize',rs);
+const px=a=>W*RL+a*W*(RR-RL),CW=()=>W/10.5;
+function ranks(){return cars.slice().sort((a,b)=>(a.done&&b.done)?a.fin-b.fin:a.done?-1:b.done?1:b.p-a.p)}
+function menu(msg,extra){st='menu';ov.style.display='flex';
+ov.innerHTML=(msg?'<h2>'+msg+'</h2>'+(extra||''):'<h1>NEON RACE</h1><p>Konkolaattota 5 wal dorgoman · daandii bal'aa</p>')+
+(msg?'':'<p>🕹️ Joystick = geeddarsi · ⚡ GAS = saffisa</p><p>⚠️ "SLOW" irratti GAS gad lakkisi · jabeessitee garagalchuun ✕ fida</p>')+
+'<button onclick="go(1)">🤖 Kompiitara waliin (1 vs 4)</button><button class="b" onclick="go(2)">👥 PvP (2 taphataa + 3 kompiitara)</button>'}
+function go(md){mode=md;layout();zones=[];mist={};marks=[];spark=[];finN=0;
+for(let z=1200;z<L-800;z+=1150+Math.random()*250)zones.push([z,z+460]);
+cars=DEF.map((q,i)=>({p:0,v:0,xt:0,sv:0,x:[.1,.3,.5,.7,.9][i],lane:[.1,.3,.5,.7,.9][i],col:q[0],name:q[1],s:q[2],i,hum:md==2?(i==0||i==4):i==4,done:false,fin:0,skill:.9+Math.random()*.1}));
+cd=200;st='cd';ov.style.display='none'}
+function ev(e){const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+addEventListener('pointerdown',e=>{if(st=='menu')return;const[X,Y]=ev(e);
+sets.forEach(s=>{if(Math.hypot(X-s.jx,Y-s.y)<s.R*1.8){s.jid=e.pointerId;s.joy=Math.max(-1,Math.min(1,(X-s.jx)/s.R))}
+else if(Math.hypot(X-s.gx,Y-s.y)<s.g*1.8){s.gid=e.pointerId;s.gas=true}})});
+addEventListener('pointermove',e=>{const[X]=ev(e);sets.forEach(s=>{if(s.jid==e.pointerId)s.joy=Math.max(-1,Math.min(1,(X-s.jx)/s.R))})});
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>sets.forEach(s=>{if(s.jid==e.pointerId){s.jid=null;s.joy=0}if(s.gid==e.pointerId){s.gid=null;s.gas=false}})));
+const inZ=p=>zones.some(z=>p>z[0]&&p<z[1]);
+function aiCtl(a){let gas=true;const zi=zones.findIndex(z=>a.p<z[1]);
+if(zi>=0){const z=zones[zi],k=a.i+'-'+zi;if(mist[k]===undefined)mist[k]=Math.random()<.1;const d=z[0]-a.p;
+if(!mist[k]){if(d>0&&a.v>5.4&&d<40*(a.v-5.4)+15)gas=false;else if(d<=0&&a.v>5.3)gas=false}}
+let tx=a.lane+Math.sin(t*.01+a.i*2)*.04;const w=CW(),rw=W*(RR-RL);
+cars.forEach(b=>{if(b!==a&&b.p>a.p&&b.p-a.p<w*4&&Math.abs(b.x-a.x)*rw<w*1.3){let d=a.x>b.x?1:-1;if(a.x>.85)d=-1;if(a.x<.15)d=1;tx=a.x+d*.12}});
+return{gas,joy:Math.max(-.55,Math.min(.55,(tx-a.x)*9))}}
+function upd(){
+const hp=Math.max(...cars.filter(q=>q.hum).map(q=>q.p));
+cars.forEach(a=>{let gas=false,joy=0;
+if(a.done){a.v=Math.max(a.v*.99,5)}
+else{
+if(!a.hum){const k=aiCtl(a);gas=k.gas;joy=k.joy}else{const s=sets.find(q=>q.p==a.i);gas=s.gas;joy=s.joy}
+const z=inZ(a.p);let cap=z?5.5:MAXV;
+if(!a.hum&&!z){cap=11.2+a.skill*1.8;if(a.p<hp-300)cap+=.4;else if(a.p>hp+300)cap-=.5}
+if(a.xt>0){a.xt--;a.v*=.95;joy=Math.sin(t*.5)*.4}
+else if(gas){if(z&&a.v>cap+.6){a.xt=70;marks.push({p:a.p+40,x:a.x,l:420})}else a.v=Math.min(a.v+.2,cap)}
+else a.v*=.975}
+a.sv+=(joy*.014-a.sv)*.2;
+a.x+=a.sv*(.4+Math.min(a.v,13)/13*.6);
+if(!a.done&&Math.abs(a.sv)>.0125&&a.v>10&&a.xt<=0){a.xt=45;a.v*=.86;marks.push({p:a.p+40,x:a.x,l:420})}
+if(a.x<.06){a.x=.06;a.sv=0;a.v*=.97;spark.push({p:a.p,x:.06,l:12})}
+if(a.x>.94){a.x=.94;a.sv=0;a.v*=.97;spark.push({p:a.p,x:.94,l:12})}
+a.p+=a.v;
+if(!a.done&&a.p>=L){a.done=true;a.fin=++finN}});
+const w=CW(),rw=W*(RR-RL);
+for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const A=cars[i],B=cars[j];
+if(Math.abs(A.p-B.p)<w*1.9&&Math.abs(A.x-B.x)*rw<w){(A.p<B.p?A:B).v*=.94;const d=A.x<B.x?-1:1;A.x+=d*.007;B.x-=d*.007}}
+marks.forEach(m=>m.l--);marks=marks.filter(m=>m.l>0);spark.forEach(m=>m.l--);spark=spark.filter(m=>m.l>0);
+if(cars.filter(q=>q.hum).every(q=>q.done)){st='end';setTimeout(finish,1000)}}
+function finish(){const rk=ranks(),h=rk.findIndex(q=>q.hum)+1;
+const title=mode==1?(h==1?'🏆 Mo'attee!':h<=3?'🥈 Iddoo '+h+'ffaa':'Iddoo '+h+'ffaa'):'🏁 Xumurame';
+menu(title,rk.map((q,i)=>'<div class="r"><span>'+(i+1)+'. <b style="color:'+q.col+'">●</b> '+q.name+'</span><span>'+(q.hum?'taphataa':'AI')+'</span></div>').join(''))}
+function drawX(cx,cy,r,al){x.save();x.translate(cx,cy);x.globalAlpha=al;x.shadowColor='#ff2d6f';x.shadowBlur=30;
+x.fillStyle='#ff2d6f55';x.beginPath();x.arc(0,0,r*1.15,0,7);x.fill();
+x.strokeStyle='#fff';x.lineWidth=r*.38;x.lineCap='round';x.beginPath();x.moveTo(-r*.5,-r*.5);x.lineTo(r*.5,r*.5);x.moveTo(r*.5,-r*.5);x.lineTo(-r*.5,r*.5);x.stroke();x.restore()}
+function car(cx,cy,a,w){const h=w*2;x.save();x.translate(cx,cy);x.rotate(a.sv*16+(a.xt>0?Math.sin(t*.5)*.12:0));
+x.shadowColor=a.col;x.shadowBlur=20;x.fillStyle=a.col;x.beginPath();x.roundRect(-w/2,-h/2,w,h,w*.34);x.fill();x.shadowBlur=0;
+x.fillStyle='#0c0b1e';[[-1,-.55],[1,-.55],[-1,.52],[1,.52]].forEach(q=>x.fillRect(q[0]*w*.53-w*.08,q[1]*h*.5-h*.1,w*.16,h*.2));
+const g=x.createLinearGradient(0,-h/2,0,h/2);g.addColorStop(0,'#ffffff45');g.addColorStop(.5,'#ffffff00');g.addColorStop(1,'#00000055');
+x.fillStyle=g;x.beginPath();x.roundRect(-w/2,-h/2,w,h,w*.34);x.fill();
+if(a.s){x.fillStyle='#fff';x.fillRect(-w*.18,-h/2+4,w*.11,h-8);x.fillRect(w*.07,-h/2+4,w*.11,h-8)}
+x.fillStyle='#15121a';x.beginPath();x.roundRect(-w*.36,-h*.18,w*.72,h*.34,w*.14);x.fill();
+x.fillStyle='#ffffff50';x.beginPath();x.roundRect(-w*.3,-h*.34,w*.6,h*.09,w*.05);x.fill();
+x.fillStyle='#fff';x.beginPath();x.arc(-w*.3,-h/2+6,w*.07,0,7);x.arc(w*.3,-h/2+6,w*.07,0,7);x.fill();
+x.fillStyle='#ff1744';x.fillRect(-w*.4,h/2-7,w*.24,4);x.fillRect(w*.16,h/2-7,w*.24,4);
+if(a.hum){x.strokeStyle='#fff';x.lineWidth=2;x.setLineDash([4,4]);x.strokeRect(-w*.75,-h*.62,w*1.5,h*1.24);x.setLineDash([])}
+x.restore()}
+function draw(){
+const y=p=>H*.5-(p-cam),w=CW(),h=w*2,rw=W*(RR-RL);
+cam=Math.max(...cars.filter(q=>q.hum).map(q=>q.p));
+const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#2e2d78');bg.addColorStop(1,'#232262');x.fillStyle=bg;x.fillRect(0,0,W,H);
+x.fillStyle='#363690';x.fillRect(W*RL,0,rw,H);
+[[.3,'#8fd8c8'],[.75,'#9a8fe8'],[.5,'#e88fc8']].forEach((q,i)=>{const yy=((i*420-cam*.4)%(H+300)+H+300)%(H+300)-150;
+const rg=x.createRadialGradient(W*q[0],yy,0,W*q[0],yy,W*.28);rg.addColorStop(0,q[1]+'30');rg.addColorStop(1,q[1]+'00');x.fillStyle=rg;x.fillRect(0,yy-W*.3,W,W*.6)});
+x.fillStyle='#9a9ae0';x.fillRect(W*RL-3,0,6,H);x.fillRect(W*RR-3,0,6,H);
+x.fillStyle='#ffffff2e';for(let k=-1;k<H/90+1;k++){const yy=k*90+(cam%90);for(let q=1;q<5;q++)x.fillRect(W*RL+rw*q/5-2,yy,4,46)}
+for(let k=Math.floor((cam-H)/350);k<(cam+H)/350;k++){const yy=y(k*350);if(yy<-40||yy>H+40)continue;
+[[.012,1],[.988,-1]].forEach(q=>{const lx=W*q[0],gr=x.createRadialGradient(lx,yy,0,lx,yy,W*.16);gr.addColorStop(0,'#cfe8ff55');gr.addColorStop(1,'#cfe8ff00');x.fillStyle=gr;x.fillRect(lx-W*.17,yy-W*.17,W*.34,W*.34);
+x.fillStyle='#0a0a1c';x.fillRect(lx-W*.014,yy-12,W*.028,24);x.fillStyle='#fff';x.fillRect(lx-W*.004+q[1]*W*.01,yy-4,W*.008,8)})}
+zones.forEach(z=>{const a=y(z[1]),b=y(z[0]);if(b<-300||a>H+300)return;
+x.fillStyle='#ffc80014';x.fillRect(W*RL,a,rw,b-a);x.fillStyle='#ffc80080';[a,b-6].forEach(q=>x.fillRect(W*RL,q,rw,6));
+x.save();x.font='900 100px "Arial Black",Impact,sans-serif';const tw=x.measureText('SLOW').width,sx=W*.92/tw;
+x.translate(W*.5,(a+b)/2);x.scale(sx,sx*1.6);x.textAlign='center';x.textBaseline='middle';x.fillStyle='#ffffff34';x.fillText('SLOW',0,0);x.lineWidth=2.5;x.strokeStyle='#ffffff66';x.strokeText('SLOW',0,0);x.restore();
+const wy=y(z[0]-320);x.fillStyle='#ffc800cc';x.font='bold 16px sans-serif';x.textAlign='center';x.fillText('⚠ SLOW AHEAD ⚠',W*.5,wy)});
+const ys=y(0);x.fillStyle='#fff';x.fillRect(W*RL,ys-7,rw,14);x.font='bold 16px sans-serif';x.textAlign='center';x.fillText('START',W*.5,ys+30);
+const yf=y(L);for(let r=0;r<2;r++)for(let k=0;k<30;k++){x.fillStyle=(k+r)%2?'#fff':'#111';x.fillRect(W*RL+k*rw/30,yf-20+r*20,rw/30+1,20)}
+x.fillStyle='#fff';x.fillText('FINISH',W*.5,yf-30);
+marks.forEach(m=>drawX(px(m.x),y(m.p),w*.7,Math.min(1,m.l/120)*.85));
+spark.forEach(m=>{x.fillStyle='#ffe28a';x.fillRect(px(m.x)+(Math.random()-.5)*14,y(m.p)+Math.random()*30,3,3)});
+cars.forEach(a=>{const cx=px(a.x),cy=y(a.p);if(cy<-150||cy>H+400)return;
+const gr=x.createLinearGradient(0,cy+h/2,0,cy+h/2+300);gr.addColorStop(0,'rgba(255,30,90,'+(.25+a.v/22)+')');gr.addColorStop(1,'rgba(255,30,90,0)');
+x.strokeStyle=gr;x.lineWidth=5;x.lineCap='round';x.shadowColor='#ff1e5a';x.shadowBlur=12;
+[-1,1].forEach(s=>{x.beginPath();for(let k=0;k<=22;k++){const o=-a.sv*rw*14*k/Math.max(a.v,3)+(a.xt>0?Math.sin(k*.5+t*.3)*k*1.5:0);x.lineTo(cx+s*w*.28+o,cy+h/2+k*14)}x.stroke()});x.shadowBlur=0;
+car(cx,cy,a,w);if(a.xt>0)drawX(cx+(a.sv>0?-1:1)*w*1.5,cy-h*.2,w*.7,.7+Math.sin(t*.4)*.3)});
+const rk=ranks();
+x.fillStyle='#0006';x.fillRect(W*.06,10,W*.88,8);cars.forEach(a=>{x.fillStyle=a.col;x.beginPath();x.arc(W*.06+Math.min(1,a.p/L)*W*.88,14,6,0,7);x.fill()});
+x.textAlign='right';x.font='bold 13px sans-serif';rk.forEach((q,i)=>{x.fillStyle='#0007';x.fillRect(W-98,28+i*20,92,18);x.fillStyle=q.col;x.beginPath();x.arc(W-88,37+i*20,5,0,7);x.fill();x.fillStyle=q.hum?'#fff':'#ffffffaa';x.fillText((i+1)+' '+q.name,W-12,41+i*20)});
+x.textAlign='center';x.fillStyle='#fff';
+if(st=='cd'||(st=='run'&&cd>-40)){x.font='900 '+W*.3+'px sans-serif';x.fillText(cd>0?Math.ceil(cd/60):'GO!',W*.5,H*.36)}
+sets.forEach(s=>{const a=cars[s.p],r=rk.indexOf(a)+1;
+x.font='bold 15px sans-serif';x.fillStyle='#fff';x.fillText(r+'/5  ·  '+Math.round(a.v*11)+' km/h',(s.jx+s.gx)/2,s.y-s.R-12);
+x.lineWidth=3;x.strokeStyle='#ffffff55';x.fillStyle='#ffffff14';x.beginPath();x.arc(s.jx,s.y,s.R,0,7);x.fill();x.stroke();
+x.fillStyle=a.col+'cc';x.beginPath();x.arc(s.jx+s.joy*s.R*.8,s.y,s.R*.5,0,7);x.fill();
+x.fillStyle=s.gas?'#ff2d6fee':'#ff2d6f77';x.beginPath();x.arc(s.gx,s.y,s.g,0,7);x.fill();x.strokeStyle='#fff8';x.stroke();
+x.fillStyle='#fff';x.font='bold '+s.g*.42+'px sans-serif';x.fillText('⚡GAS',s.gx,s.y+s.g*.15)})}
+function loop(){requestAnimationFrame(loop);t++;
+if(st=='cd'){cd--;if(cd<=0)st='run'}else if(st=='run'||st=='end'){cd--;upd()}
+if(cars.length)draw();else{x.fillStyle='#34347a';x.fillRect(0,0,W,H)}}
+rs();menu();loop();
+</script>
+
+<!-- MODULAR TELEGRAM MINI APP SCRIPT (ENGLISH UI, HOOKS CLEANLY WITHOUT TOUCHING CORE LOGIC) -->
+<script>
+const TG_APP = (() => {
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+  }
+
+  const user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user
+    ? tg.initDataUnsafe.user
+    : { id: 1001, first_name: 'Player_1', username: 'racer_et' };
+
+  let state = {
+    balance: parseFloat(localStorage.getItem('tg_race_bal') || '500.00'),
+    method: 'Telebirr',
+    entryFee: 100,
+    activePvPMatch: false
+  };
+
+  function saveBal() {
+    localStorage.setItem('tg_race_bal', state.balance.toFixed(2));
+    document.getElementById('tg-bal').textContent = state.balance.toFixed(2);
+  }
+  saveBal();
+
+  function openModal(html) {
+    const m = document.getElementById('tg-modal');
+    document.getElementById('tg-modal-body').innerHTML = html;
+    m.style.display = 'flex';
+  }
+
+  function closeModal() {
+    document.getElementById('tg-modal').style.display = 'none';
+  }
+
+  function selectMethod(m) {
+    state.method = m;
+    document.querySelectorAll('.tg-method').forEach(el => {
+      el.classList.toggle('selected', el.dataset.m === m);
+    });
+  }
+
+  function openWallet(tab = 'deposit') {
+    const isDep = tab === 'deposit';
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <strong style="font-size:18px">💳 Telegram Wallet</strong>
+        <span style="font-size:13px;color:#2de08a;font-weight:700">${state.balance.toFixed(2)} ETB</span>
+      </div>
+      <div class="tg-tabs">
+        <button class="tg-tab ${isDep ? 'active' : ''}" onclick="TG_APP.openWallet('deposit')">⬇️ Deposit</button>
+        <button class="tg-tab ${!isDep ? 'active' : ''}" onclick="TG_APP.openWallet('withdraw')">⬆️ Withdraw</button>
+      </div>
+      <span class="tg-label">Select Payment Gateway</span>
+      <div class="tg-methods">
+        <div class="tg-method ${state.method==='Telebirr'?'selected':''}" data-m="Telebirr" onclick="TG_APP.selectMethod('Telebirr')">📱 Telebirr</div>
+        <div class="tg-method ${state.method==='CBE'?'selected':''}" data-m="CBE" onclick="TG_APP.selectMethod('CBE')">🏦 CBE Birr / Bank</div>
+      </div>
+      <div style="background:rgba(255,201,51,0.14);border:1px solid #ffc93355;color:#ffe699;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:600;margin-bottom:10px">
+        ⚠️ ${isDep ? 'Deposit Limit: Minimum 20 ETB — Maximum 20,000 ETB' : 'Withdrawal Limit: Minimum 200 ETB — Maximum 50,000 ETB'}
+      </div>
+      <span class="tg-label">${isDep ? 'Deposit Amount (20 – 20,000 ETB)' : 'Withdraw Amount (200 – 50,000 ETB)'}</span>
+      <input id="tg-amt" class="tg-input" type="number" min="${isDep ? 20 : 200}" max="${isDep ? 20000 : 50000}" value="${isDep ? '200' : Math.max(200, Math.min(state.balance, 50000))}" placeholder="Enter amount in ETB">
+      <span class="tg-label">${state.method === 'Telebirr' ? 'Phone Number (09... / 07...)' : 'CBE Account Number (1000...)'}</span>
+      <input id="tg-acc" class="tg-input" type="text" placeholder="${state.method === 'Telebirr' ? '0911223344' : '1000123456789'}">
+      <button style="width:100%;margin-top:4px" onclick="TG_APP.processTx('${tab}')">
+        ${isDep ? 'Confirm Deposit' : 'Withdraw Winnings'}
+      </button>
+      <button class="tg-close" onclick="TG_APP.closeModal()">Close</button>
+    `);
+  }
+
+  function processTx(type) {
+    const amt = parseFloat(document.getElementById('tg-amt').value);
+    const acc = document.getElementById('tg-acc').value.trim();
+    if (!acc) return alert('Please enter your account or phone number.');
+
+    if (type === 'deposit') {
+      if (!amt || amt < 20 || amt > 20000) {
+        return alert('⚠️ Deposit Notice: Amount must be between 20 ETB and 20,000 ETB.');
+      }
+      state.balance += amt;
+      saveBal();
+      if (tg) tg.sendData(JSON.stringify({ action: 'deposit', method: state.method, amount: amt, account: acc, userId: user.id }));
+      alert(`✅ ${amt.toFixed(2)} ETB deposited via ${state.method}!`);
+      closeModal();
+    } else {
+      if (!amt || amt < 200 || amt > 50000) {
+        return alert('⚠️ Withdrawal Notice: Amount must be between 200 ETB and 50,000 ETB.');
+      }
+      if (amt > state.balance) return alert('Insufficient balance.');
+      state.balance -= amt;
+      saveBal();
+      if (tg) tg.sendData(JSON.stringify({ action: 'withdraw', method: state.method, amount: amt, account: acc, userId: user.id }));
+      alert(`✅ Withdrawal of ${amt.toFixed(2)} ETB to ${state.method} (${acc}) initiated!`);
+      closeModal();
+    }
+  }
+
+  function openPvP() {
+    const prizePool = (state.entryFee * 5 * 0.80).toFixed(2);
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong style="font-size:18px">🏁 5-Player PvP Lobby</strong>
+        <span style="font-size:12px;opacity:0.8">Winner Takes All</span>
+      </div>
+      <div class="tg-prize-box">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;opacity:0.85">1st Place Winner Prize (80%)</div>
+        <div style="font-size:26px;font-weight:900;color:#ffc933">${prizePool} ETB</div>
+        <div style="font-size:12px;opacity:0.85">5 Players × ${state.entryFee} ETB · 20% Platform Fee (${(state.entryFee * 5 * 0.20).toFixed(2)} ETB)</div>
+      </div>
+      <span class="tg-label">Select Entry Stake (ETB)</span>
+      <div class="tg-tabs" style="margin-top:6px">
+        ${[50, 100, 250, 500].map(fee => `
+          <button class="tg-tab ${state.entryFee === fee ? 'active' : ''}" onclick="TG_APP.setStake(${fee})">${fee}</button>
+        `).join('')}
+      </div>
+      <div id="tg-lobby-list">
+        <div class="tg-slot"><span>1. @${user.username || user.first_name} (You)</span><span class="tg-badge" style="background:#2de08a33;color:#2de08a">READY</span></div>
+        <div class="tg-slot"><span>2. @dawit_speed</span><span class="tg-badge" style="background:#ffc93333;color:#ffc933">DEPOSITED</span></div>
+        <div class="tg-slot"><span>3. @selam_turbo</span><span class="tg-badge" style="background:#ffc93333;color:#ffc933">DEPOSITED</span></div>
+        <div class="tg-slot"><span>4. @bekele_drift</span><span class="tg-badge" style="background:#ffc93333;color:#ffc933">DEPOSITED</span></div>
+        <div class="tg-slot"><span>5. @hana_nitro</span><span class="tg-badge" style="background:#ffc93333;color:#ffc933">DEPOSITED</span></div>
+      </div>
+      <button style="width:100%;margin-top:8px" onclick="TG_APP.startPvPMatch()">
+        🚀 Pay ${state.entryFee} ETB & Start 5P Race
+      </button>
+      <button class="tg-close" onclick="TG_APP.closeModal()">Cancel</button>
+    `);
+  }
+
+  function setStake(fee) {
+    state.entryFee = fee;
+    openPvP();
+  }
+
+  function startPvPMatch() {
+    if (state.balance < state.entryFee) {
+      alert('Insufficient balance for this PvP stake. Please deposit first.');
+      openWallet('deposit');
+      return;
+    }
+    state.balance -= state.entryFee;
+    saveBal();
+    state.activePvPMatch = true;
+
+    const tgNames = [
+      '@dawit_speed',
+      '@selam_turbo',
+      '@bekele_drift',
+      '@hana_nitro',
+      '@' + (user.username || user.first_name)
+    ];
+
+    closeModal();
+    window.go(1);
+
+    if (window.cars && window.cars.length === 5) {
+      window.cars.forEach((car, idx) => {
+        car.tgHandle = tgNames[idx];
+      });
+    }
+
+    if (tg) {
+      tg.sendData(JSON.stringify({
+        action: 'pvp_join',
+        stake: state.entryFee,
+        players: tgNames,
+        userId: user.id
+      }));
+    }
+  }
+
+  const origFinish = window.finish;
+  window.finish = function() {
+    origFinish.apply(this, arguments);
+    if (!state.activePvPMatch) return;
+    state.activePvPMatch = false;
+
+    const rk = window.ranks();
+    const humanRank = rk.findIndex(q => q.hum) + 1;
+    const prizePool = parseFloat((state.entryFee * 5 * 0.80).toFixed(2));
+    const ovEl = document.getElementById('ov');
+
+    if (humanRank === 1) {
+      state.balance += prizePool;
+      saveBal();
+      if (tg) {
+        tg.sendData(JSON.stringify({
+          action: 'pvp_win',
+          prize: prizePool,
+          userId: user.id
+        }));
+      }
+      const banner = document.createElement('div');
+      banner.style.cssText = 'background:linear-gradient(135deg,#2de08a,#17a663);color:#051b10;padding:12px 16px;border-radius:14px;font-weight:800;margin:10px 0;width:min(280px,80%);box-shadow:0 6px 20px rgba(45,224,138,0.4)';
+      banner.innerHTML = `🎉 1st Place Winner!<br>+${prizePool.toFixed(2)} ETB Added to Wallet<br><button onclick="TG_APP.openWallet('withdraw')" style="background:#051b10;color:#2de08a;padding:8px 14px;font-size:13px;margin-top:8px;width:auto;box-shadow:none">⬆️ Withdraw Now</button>`;
+      ovEl.insertBefore(banner, ovEl.children[1]);
+    } else {
+      const banner = document.createElement('div');
+      banner.style.cssText = 'background:rgba(255,45,111,0.2);border:1px solid #ff2d6f66;color:#fff;padding:10px 14px;border-radius:14px;font-size:13px;font-weight:700;margin:10px 0;width:min(280px,80%)';
+      banner.innerHTML = `You finished #${humanRank}. Only 1st Place wins the ${prizePool.toFixed(2)} ETB prize pool!`;
+      ovEl.insertBefore(banner, ovEl.children[1]);
+    }
+  };
+
+  return { openWallet, closeModal, selectMethod, processTx, openPvP, setStake, startPvPMatch };
+})();
+</script>
+</body></html>
+```[cite: 13]
